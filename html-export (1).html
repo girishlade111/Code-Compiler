@@ -3,13 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Code Compiler</title>
-    <!-- CodeMirror CSS (External via CDN) -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/default.min.css">
+    <meta name="description" content="A powerful online code compiler and editor for HTML, CSS, and JavaScript. Write, edit, and preview your code instantly in the browser.">
+    <meta name="keywords" content="Code Compiler, code editor, HTML, CSS & JS editor">
+
+    <!-- Open Graph Tags -->
+    <meta property="og:title" content="Code Compiler - Online HTML, CSS & JS Editor">
+    <meta property="og:description" content="A powerful online code compiler and editor for HTML, CSS, and JavaScript. Write, edit, and preview your code instantly in the browser.">
+    <meta property="og:type" content="website">
+
+    <title>Code Compiler - Online HTML, CSS & JS Editor</title>
+
     <!-- Google Fonts for Fira Code (External) -->
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code&display=swap" rel="stylesheet">
+
     <!-- Embedded Custom CSS -->
     <style>
         :root {
@@ -100,6 +106,7 @@
 
         .editor-content {
             height: calc(100% - 2.5rem);
+            position: relative;
         }
 
         .editor-tab {
@@ -133,6 +140,21 @@
             gap: 1rem;
         }
 
+        /* Loading Overlay */
+        #editor-loading {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--editor-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            border-radius: 6px;
+        }
+
         @media (max-width: 768px) {
             .container {
                 flex-direction: column;
@@ -156,6 +178,7 @@
                 <button class="tab" data-tab="js">JS</button>
             </div>
             <div class="editor-content">
+                <div id="editor-loading">Loading Editor...</div>
                 <div class="editor-tab active" data-tab="html">
                     <textarea id="html-editor"></textarea>
                 </div>
@@ -168,7 +191,7 @@
             </div>
         </div>
         <div class="preview">
-            <iframe id="preview-frame" sandbox="allow-scripts"></iframe>
+            <iframe id="preview-frame" sandbox="allow-scripts" loading="lazy"></iframe>
         </div>
     </div>
     <footer>
@@ -176,15 +199,68 @@
         <button id="reset-btn">Reset</button>
     </footer>
 
-    <!-- CodeMirror JavaScript (External via CDN) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
     <!-- Embedded Custom JavaScript -->
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            // Initialize CodeMirror editors
+        // Resources to lazy load
+        const cssResources = [
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css',
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css',
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/default.min.css'
+        ];
+
+        const jsResources = [
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js', // Dependency for htmlmixed
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js', // Dependency for htmlmixed
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js', // Dependency for htmlmixed
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/xml-fold.min.js', // Dependency for closetag
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closetag.min.js'
+        ];
+
+        function loadStyle(url) {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = url;
+            document.head.appendChild(link);
+        }
+
+        function loadScript(url) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = url;
+                script.onload = resolve;
+                script.onerror = reject;
+                document.body.appendChild(script);
+            });
+        }
+
+        async function initApp() {
+            try {
+                // Load CSS
+                cssResources.forEach(loadStyle);
+
+                // Load JS sequentially to ensure dependencies are met
+                for (const url of jsResources) {
+                    await loadScript(url);
+                }
+
+                // Initialize CodeMirror after all resources are loaded
+                initializeEditors();
+
+                // Remove loading overlay
+                const loader = document.getElementById('editor-loading');
+                if (loader) loader.style.display = 'none';
+
+            } catch (error) {
+                console.error("Failed to load editor resources:", error);
+                document.getElementById('editor-loading').textContent = "Error loading editor.";
+            }
+        }
+
+        function initializeEditors() {
             const htmlEditor = CodeMirror.fromTextArea(document.getElementById('html-editor'), {
                 mode: 'htmlmixed',
                 theme: 'dracula',
@@ -220,6 +296,9 @@
                     editorTabs.forEach(et => et.classList.remove('active'));
                     const activeTab = document.querySelector(`.editor-tab[data-tab="${tab.dataset.tab}"]`);
                     if (activeTab) activeTab.classList.add('active');
+
+                    // Refresh CodeMirror instances when tab becomes visible
+                    [htmlEditor, cssEditor, jsEditor].forEach(editor => editor.refresh());
                 });
             });
 
@@ -274,7 +353,10 @@
                 jsEditor.setValue('');
                 updatePreview();
             });
-        });
+        }
+
+        // Start initialization when the DOM is ready
+        document.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>
 </html>
