@@ -264,9 +264,14 @@ ${javascript}
     <div className="flex items-center h-[30px] bg-[#323233] text-[#cccccc] text-[12px] shrink-0 select-none border-b border-[#252526]">
       {/* App icon */}
       <div className="flex items-center px-3 h-full">
-        <div className="size-4 rounded bg-gradient-to-br from-[#007acc] to-[#0098ff] flex items-center justify-center">
-          <span className="text-[7px] text-white font-bold">&lt;/&gt;</span>
-        </div>
+        <svg width="16" height="16" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="4" width="120" height="120" rx="24" ry="24" fill="#1e1e2e"/>
+          <path d="M46 36 L24 64 L46 92" stroke="#007acc" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+          <path d="M82 36 L104 64 L82 92" stroke="#007acc" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+          <line x1="74" y1="30" x2="54" y2="98" stroke="#0098ff" strokeWidth="6" strokeLinecap="round"/>
+          <circle cx="64" cy="64" r="3" fill="#00d4ff" opacity="0.8"/>
+          <circle cx="64" cy="64" r="6" fill="#00d4ff" opacity="0.2"/>
+        </svg>
       </div>
 
       {/* Menu items */}
