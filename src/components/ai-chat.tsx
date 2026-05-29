@@ -3,17 +3,14 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useCodeStore, type AIMessage, type FollowUpQuestion, type CodeBlock, type TabType } from "@/store/code-store";
 import {
-  Send,
   Sparkles,
   Code2,
   Bug,
   MessageSquare,
   Wand2,
-  Bot,
   User,
   MessageCircle,
   ChevronRight,
-  RotateCcw,
   Zap,
   Play,
   Wrench,
@@ -33,62 +30,59 @@ import {
   Trash2,
   CornerDownLeft,
   X,
-  Cpu,
+  RotateCcw,
+  Search,
+  Shield,
+  Gauge,
+  BookOpen,
+  Terminal,
 } from "lucide-react";
 
-// ─── Action Definitions ────────────────────────────────────────────────
-type AIAction = "explain" | "debug" | "review" | "improve" | "generate" | "fix" | "addFeature" | "convert" | "optimize" | "a11y" | "responsive" | "document" | "test" | "snippet" | "explainError";
-
-interface ActionDef {
+// ─── Slash Commands ────────────────────────────────────────────────────
+interface SlashCommand {
+  command: string;
   label: string;
-  action: AIAction;
+  description: string;
   icon: typeof Code2;
-  desc: string;
+  action: string;
   needsCode: boolean;
-  needsInput: boolean;
-  inputPlaceholder?: string;
-  color: string;
 }
 
-const CODE_ACTIONS: ActionDef[] = [
-  { label: "Explain", action: "explain", icon: Code2, desc: "Understand code logic & flow", needsCode: true, needsInput: false, color: "#73c991" },
-  { label: "Find Bugs", action: "debug", icon: Bug, desc: "Identify issues & errors", needsCode: true, needsInput: false, color: "#f44747" },
-  { label: "Fix Code", action: "fix", icon: Wrench, desc: "Auto-fix errors", needsCode: true, needsInput: false, color: "#e06c75" },
-  { label: "Improve", action: "improve", icon: Wand2, desc: "Optimize & refactor", needsCode: true, needsInput: false, color: "#c678dd" },
-  { label: "Review", action: "review", icon: MessageSquare, desc: "Best practices check", needsCode: true, needsInput: false, color: "#61afef" },
-  { label: "Optimize", action: "optimize", icon: Play, desc: "Boost performance", needsCode: true, needsInput: false, color: "#e5c07b" },
-  { label: "Document", action: "document", icon: FileText, desc: "Add comments & docs", needsCode: true, needsInput: false, color: "#56b6c2" },
-  { label: "Generate Tests", action: "test", icon: TestTube2, desc: "Create test cases", needsCode: true, needsInput: false, color: "#98c379" },
+const SLASH_COMMANDS: SlashCommand[] = [
+  { command: "/explain", label: "/explain", description: "Explain the current code", icon: Code2, action: "explain", needsCode: true },
+  { command: "/fix", label: "/fix", description: "Find and fix bugs", icon: Bug, action: "fix", needsCode: true },
+  { command: "/review", label: "/review", description: "Review code quality", icon: MessageSquare, action: "review", needsCode: true },
+  { command: "/improve", label: "/improve", description: "Improve & refactor code", icon: Wand2, action: "improve", needsCode: true },
+  { command: "/optimize", label: "/optimize", description: "Optimize performance", icon: Gauge, action: "optimize", needsCode: true },
+  { command: "/document", label: "/document", description: "Add documentation", icon: BookOpen, action: "document", needsCode: true },
+  { command: "/test", label: "/test", description: "Generate test cases", icon: TestTube2, action: "test", needsCode: true },
+  { command: "/a11y", label: "/a11y", description: "Check accessibility", icon: Accessibility, action: "a11y", needsCode: true },
+  { command: "/responsive", label: "/responsive", description: "Make responsive", icon: Smartphone, action: "responsive", needsCode: true },
+  { command: "/generate", label: "/generate", description: "Generate code from description", icon: Lightbulb, action: "generate", needsCode: false },
+  { command: "/snippet", label: "/snippet", description: "Create a UI snippet", icon: Layout, action: "snippet", needsCode: false },
+  { command: "/convert", label: "/convert", description: "Convert code format", icon: Terminal, action: "convert", needsCode: true },
+  { command: "/debug", label: "/debug", description: "Debug issues in code", icon: Wrench, action: "debug", needsCode: true },
+  { command: "/style", label: "/style", description: "Beautify & style UI", icon: Palette, action: "snippet", needsCode: true },
+  { command: "/error", label: "/error", description: "Explain an error message", icon: AlertCircle, action: "explainError", needsCode: false },
 ];
-
-const GENERATE_ACTIONS: ActionDef[] = [
-  { label: "Generate Code", action: "generate", icon: Lightbulb, desc: "Describe what to build", needsCode: false, needsInput: true, inputPlaceholder: "Describe what you want to build...", color: "#73c991" },
-  { label: "Add Feature", action: "addFeature", icon: Pencil, desc: "Add to existing code", needsCode: true, needsInput: true, inputPlaceholder: "Describe the feature to add...", color: "#61afef" },
-  { label: "UI Snippet", action: "snippet", icon: Layout, desc: "Navbar, modal, card...", needsCode: false, needsInput: true, inputPlaceholder: "e.g. responsive navbar with dropdown", color: "#c678dd" },
-  { label: "Convert Code", action: "convert", icon: Copy, desc: "CSS to Tailwind, HTML to JSX", needsCode: true, needsInput: true, inputPlaceholder: "e.g. Convert CSS to Tailwind", color: "#e5c07b" },
-];
-
-const CHECK_ACTIONS: ActionDef[] = [
-  { label: "Accessibility", action: "a11y", icon: Accessibility, desc: "WCAG compliance check", needsCode: true, needsInput: false, color: "#56b6c2" },
-  { label: "Responsive", action: "responsive", icon: Smartphone, desc: "Mobile-friendly fix", needsCode: true, needsInput: false, color: "#e06c75" },
-  { label: "Explain Error", action: "explainError", icon: AlertCircle, desc: "Decode error messages", needsCode: false, needsInput: true, inputPlaceholder: "Paste the error message...", color: "#f44747" },
-  { label: "Style It", action: "snippet", icon: Palette, desc: "Beautify your UI", needsCode: true, needsInput: true, inputPlaceholder: "e.g. modern glassmorphism style", color: "#c678dd" },
-];
-
-const ALL_ACTIONS = [...CODE_ACTIONS, ...GENERATE_ACTIONS, ...CHECK_ACTIONS];
 
 let followUpId = 0;
 
 // ─── Main AI Chat Component ────────────────────────────────────────────
 export function AIChatSection() {
-  const { aiMessages, aiLoading, addAIMessage, clearAIMessages, setAiLoading, html, css, javascript, activeTab, setHtml, setCss, setJavascript, setActiveTab } = useCodeStore();
+  const {
+    aiMessages, aiLoading, addAIMessage, clearAIMessages, setAiLoading,
+    html, css, javascript, activeTab, setHtml, setCss, setJavascript, setActiveTab,
+  } = useCodeStore();
+
   const [input, setInput] = useState("");
-  const [actionMode, setActionMode] = useState<"code" | "generate" | "check">("code");
-  const [pendingAction, setPendingAction] = useState<ActionDef | null>(null);
-  const [isTyping, setIsTyping] = useState(false);
+  const [showSlashMenu, setShowSlashMenu] = useState(false);
+  const [slashFilter, setSlashFilter] = useState("");
+  const [selectedSlashIndex, setSelectedSlashIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const slashMenuRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -110,6 +104,19 @@ export function AIChatSection() {
     adjustTextareaHeight();
   }, [input, adjustTextareaHeight]);
 
+  // Close slash menu on outside click
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (slashMenuRef.current && !slashMenuRef.current.contains(e.target as Node)) {
+        setShowSlashMenu(false);
+      }
+    };
+    if (showSlashMenu) {
+      document.addEventListener("mousedown", handleClick);
+      return () => document.removeEventListener("mousedown", handleClick);
+    }
+  }, [showSlashMenu]);
+
   const getCode = useCallback(() => {
     switch (activeTab) {
       case "html": return html;
@@ -126,45 +133,44 @@ export function AIChatSection() {
     }
   }, [activeTab]);
 
+  // Filtered slash commands
+  const filteredCommands = useMemo(() => {
+    if (!slashFilter) return SLASH_COMMANDS;
+    return SLASH_COMMANDS.filter(
+      c => c.command.includes(slashFilter.toLowerCase()) ||
+           c.description.toLowerCase().includes(slashFilter.toLowerCase())
+    );
+  }, [slashFilter]);
+
+  // Reset selected index when filter changes
+  useEffect(() => {
+    setSelectedSlashIndex(0);
+  }, [slashFilter]);
+
   const sendToAI = async (action: string, message?: string, isFollowUp = false) => {
     const userMessage = message || input.trim();
-    if (!userMessage && (action === "chat" || action === "followup" || action === "generate" || action === "addFeature" || action === "convert" || action === "snippet" || action === "explainError")) return;
+    if (!userMessage) return;
 
-    const actionDef = ALL_ACTIONS.find(a => a.action === action);
-    const displayName = actionDef?.label || action;
+    // Determine if this action needs code context
+    const slashCmd = SLASH_COMMANDS.find(c => c.action === action);
+    const needsCode = slashCmd?.needsCode ?? true;
+    const needsInput = action === "generate" || action === "addFeature" || action === "convert" || action === "snippet" || action === "explainError" || action === "chat" || action === "followup";
 
     // Add user message
-    if (action === "chat" || action === "followup") {
-      addAIMessage({ role: "user", content: userMessage, isFollowUp: action === "followup" });
-      setInput("");
-    } else if (actionDef?.needsInput) {
-      addAIMessage({ role: "user", content: `${displayName}: ${userMessage}`, action });
-      setInput("");
-      setPendingAction(null);
-    } else {
-      addAIMessage({
-        role: "user",
-        content: action === "explain" ? "Explain this code" :
-                 action === "debug" ? "Find bugs in this code" :
-                 action === "fix" ? "Fix errors in this code" :
-                 action === "improve" ? "Improve this code" :
-                 action === "review" ? "Review this code" :
-                 action === "optimize" ? "Optimize this code" :
-                 action === "document" ? "Document this code" :
-                 action === "test" ? "Generate tests for this code" :
-                 action === "a11y" ? "Check accessibility" :
-                 action === "responsive" ? "Make this responsive" :
-                 userMessage,
-        action,
-      });
-    }
+    addAIMessage({
+      role: "user",
+      content: userMessage,
+      action: action === "chat" || action === "followup" ? undefined : action,
+      isFollowUp: action === "followup",
+    });
+    setInput("");
+    setShowSlashMenu(false);
 
     setAiLoading(true);
-    setIsTyping(true);
 
     try {
-      const code = actionDef?.needsCode ? getCode() : "";
-      const language = actionDef?.needsCode ? getLanguage() : "";
+      const code = needsCode ? getCode() : "";
+      const language = needsCode ? getLanguage() : "";
 
       const conversationHistory = (action === "followup" || action === "chat")
         ? aiMessages.map((msg) => ({ role: msg.role, content: msg.content }))
@@ -177,7 +183,7 @@ export function AIChatSection() {
           action,
           code,
           language,
-          messages: (actionDef?.needsInput || action === "chat" || action === "followup") ? [{ role: "user", content: userMessage }] : [],
+          messages: needsInput ? [{ role: "user", content: userMessage }] : [],
           conversationHistory,
           allCode: { html, css, javascript },
         }),
@@ -210,17 +216,27 @@ export function AIChatSection() {
       addAIMessage({ role: "assistant", content: "Error: Could not connect to AI service." });
     } finally {
       setAiLoading(false);
-      setIsTyping(false);
     }
   };
 
-  const handleActionClick = (actionDef: ActionDef) => {
-    if (aiLoading) return;
-    if (actionDef.needsInput) {
-      setPendingAction(actionDef);
-      inputRef.current?.focus();
+  const handleSlashSelect = (cmd: SlashCommand) => {
+    setShowSlashMenu(false);
+    setSlashFilter("");
+    inputRef.current?.focus();
+
+    if (cmd.needsCode && !getCode().trim()) {
+      // No code to act on — just send as chat with the command as context
+      sendToAI("chat", `${cmd.label} — (no code in active editor)`);
+      return;
+    }
+
+    // For commands that need additional input, put the slash command in input and let user type more
+    const needsInput = cmd.action === "generate" || cmd.action === "convert" || cmd.action === "snippet" || cmd.action === "explainError";
+    if (needsInput) {
+      setInput(`${cmd.command} `);
     } else {
-      sendToAI(actionDef.action);
+      // Execute immediately
+      sendToAI(cmd.action, `${cmd.label} this ${getLanguage()} code`);
     }
   };
 
@@ -231,14 +247,81 @@ export function AIChatSection() {
 
   const handleSend = () => {
     if (!input.trim() || aiLoading) return;
-    if (pendingAction) {
-      sendToAI(pendingAction.action, input.trim());
+
+    // Check if input starts with a slash command
+    const match = input.trim().match(/^\/(\w*)\s*(.*)/);
+    if (match) {
+      const cmdInput = match[1];
+      const rest = match[2];
+      const cmd = SLASH_COMMANDS.find(c => c.command === `/${cmdInput}`);
+      if (cmd) {
+        if (rest.trim()) {
+          sendToAI(cmd.action, rest.trim());
+        } else {
+          // Slash command without text
+          const needsInput = cmd.action === "generate" || cmd.action === "convert" || cmd.action === "snippet" || cmd.action === "explainError";
+          if (needsInput) {
+            // Need more input, keep the command in input
+            return;
+          }
+          if (cmd.needsCode && !getCode().trim()) {
+            sendToAI("chat", `${cmd.label} — (no code in active editor)`);
+          } else {
+            sendToAI(cmd.action, `${cmd.label} this ${getLanguage()} code`);
+          }
+        }
+        return;
+      }
+    }
+
+    // Regular chat
+    sendToAI("chat");
+  };
+
+  const handleInputChange = (value: string) => {
+    setInput(value);
+
+    // Detect slash command typing
+    if (value.startsWith("/") && !value.includes("\n")) {
+      const parts = value.split(" ");
+      if (parts.length === 1) {
+        // Still typing the command
+        setShowSlashMenu(true);
+        setSlashFilter(value.slice(1));
+      } else {
+        // Command typed, space pressed — close menu
+        setShowSlashMenu(false);
+      }
     } else {
-      sendToAI("chat");
+      setShowSlashMenu(false);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Slash menu navigation
+    if (showSlashMenu && filteredCommands.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSelectedSlashIndex(prev => Math.min(prev + 1, filteredCommands.length - 1));
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelectedSlashIndex(prev => Math.max(prev - 1, 0));
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        handleSlashSelect(filteredCommands[selectedSlashIndex]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setShowSlashMenu(false);
+        return;
+      }
+    }
+
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -264,95 +347,46 @@ export function AIChatSection() {
     [aiMessages]
   );
   const hasFollowUps = lastAssistantMsg?.followUpQuestions && lastAssistantMsg.followUpQuestions.length > 0;
-
-  const currentActions = actionMode === "code" ? CODE_ACTIONS : actionMode === "generate" ? GENERATE_ACTIONS : CHECK_ACTIONS;
-
   const isEmpty = aiMessages.length === 0 && !aiLoading;
 
   return (
-    <div className="flex flex-col h-full bg-[#1a1a2e]">
+    <div className="flex flex-col h-full bg-[#1e1e1e]">
       {/* ─── Header ─── */}
-      <div className="flex items-center justify-between h-10 px-3 border-b border-white/[0.06] shrink-0 bg-[#1a1a2e]">
+      <div className="flex items-center justify-between h-9 px-3 border-b border-[#3c3c3c] shrink-0">
         <div className="flex items-center gap-2">
-          <div className="relative">
-            <div className="size-6 rounded-lg bg-gradient-to-br from-violet-500/20 to-cyan-500/20 flex items-center justify-center">
-              <Sparkles className="size-3.5 text-violet-400" />
-            </div>
-            <div className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-emerald-400 ring-1 ring-[#1a1a2e]" />
+          <div className="size-5 rounded-md bg-[#094771] flex items-center justify-center">
+            <Sparkles className="size-3 text-[#73c991]" />
           </div>
-          <div className="flex flex-col">
-            <span className="text-[11px] font-semibold text-white/90 leading-none">AI Assistant</span>
-            <span className="text-[9px] text-white/30 leading-tight mt-0.5">Powered by Gemini</span>
-          </div>
+          <span className="text-[11px] font-semibold text-[#cccccc]">Copilot</span>
         </div>
         <div className="flex items-center gap-0.5">
           <button
             onClick={clearAIMessages}
-            className="flex items-center justify-center size-6 rounded-md text-white/25 hover:text-white/60 hover:bg-white/[0.06] transition-all duration-200"
-            title="Clear chat"
+            className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded transition-colors"
+            title="New chat"
           >
-            <Trash2 className="size-3" />
+            <RotateCcw className="size-2.5" />
+            New
           </button>
         </div>
       </div>
-
-      {/* ─── Action Mode Tabs ─── */}
-      <div className="px-3 pt-2 pb-1 shrink-0">
-        <div className="flex items-center gap-0.5 p-0.5 bg-white/[0.04] rounded-lg">
-          {([
-            { key: "code" as const, label: "Analyze", icon: Code2 },
-            { key: "generate" as const, label: "Create", icon: Lightbulb },
-            { key: "check" as const, label: "Validate", icon: Accessibility },
-          ]).map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              onClick={() => setActionMode(key)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-medium rounded-md transition-all duration-200 flex-1 justify-center ${
-                actionMode === key
-                  ? "bg-white/[0.08] text-white/90 shadow-sm"
-                  : "text-white/35 hover:text-white/55"
-              }`}
-            >
-              <Icon className="size-2.5" />
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ─── Quick Actions ─── */}
-      <div className="px-3 pb-2 shrink-0">
-        <div className="flex flex-wrap gap-1">
-          {currentActions.map((actionDef) => {
-            const Icon = actionDef.icon;
-            return (
-              <button
-                key={actionDef.action + actionDef.label}
-                onClick={() => handleActionClick(actionDef)}
-                disabled={aiLoading}
-                className="group flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.04] hover:border-white/[0.08] transition-all duration-200 disabled:opacity-40"
-                title={actionDef.desc}
-              >
-                <Icon className="size-3 transition-transform group-hover:scale-110" style={{ color: actionDef.color }} />
-                <span className="text-[10px] text-white/55 group-hover:text-white/80 font-medium">{actionDef.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="h-px bg-white/[0.04] shrink-0" />
 
       {/* ─── Messages Area ─── */}
       <div
         ref={scrollRef}
         className="flex-1 overflow-y-auto min-h-0"
-        style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
+        style={{ scrollbarWidth: "thin", scrollbarColor: "#444 transparent" }}
       >
         {isEmpty ? (
-          <EmptyState onSuggestionClick={(q) => setInput(q)} />
+          <EmptyState
+            onSuggestionClick={(text) => {
+              setInput(text);
+              inputRef.current?.focus();
+            }}
+            onSlashCommandClick={(cmd) => handleSlashSelect(cmd)}
+          />
         ) : (
-          <div className="px-3 py-3 space-y-1">
+          <div className="py-2">
             {aiMessages.map((msg, idx) => (
               <MessageBubble
                 key={msg.id}
@@ -360,25 +394,19 @@ export function AIChatSection() {
                 onFollowUpClick={handleFollowUpClick}
                 onApplyCode={applyCodeBlock}
                 aiLoading={aiLoading}
-                isLast={idx === aiMessages.length - 1}
               />
             ))}
 
             {/* Typing indicator */}
             {aiLoading && (
-              <div className="flex gap-2.5 py-2">
-                <div className="shrink-0 mt-0.5">
-                  <div className="size-6 rounded-lg bg-gradient-to-br from-violet-500/20 to-cyan-500/20 flex items-center justify-center">
-                    <Cpu className="size-3 text-violet-400 animate-pulse" />
-                  </div>
+              <div className="flex items-center gap-2 px-4 py-2">
+                <div className="size-5 rounded-md bg-[#094771] flex items-center justify-center shrink-0">
+                  <Sparkles className="size-2.5 text-[#73c991] animate-pulse" />
                 </div>
-                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.04]">
-                  <div className="flex gap-1">
-                    <div className="size-1.5 rounded-full bg-violet-400/60 animate-bounce" style={{ animationDelay: "0ms" }} />
-                    <div className="size-1.5 rounded-full bg-cyan-400/60 animate-bounce" style={{ animationDelay: "120ms" }} />
-                    <div className="size-1.5 rounded-full bg-emerald-400/60 animate-bounce" style={{ animationDelay: "240ms" }} />
-                  </div>
-                  <span className="text-[10px] text-white/30 ml-1">Thinking...</span>
+                <div className="flex items-center gap-1">
+                  <div className="size-1 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "0ms" }} />
+                  <div className="size-1 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "150ms" }} />
+                  <div className="size-1 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "300ms" }} />
                 </div>
               </div>
             )}
@@ -388,23 +416,23 @@ export function AIChatSection() {
         )}
       </div>
 
-      {/* ─── Follow-up Quick Suggestions ─── */}
+      {/* ─── Follow-up Suggestions ─── */}
       {hasFollowUps && !aiLoading && lastAssistantMsg && (
-        <div className="px-3 py-2 border-t border-white/[0.04] shrink-0">
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <Zap className="size-2.5 text-amber-400/70" />
-            <span className="text-[9px] font-semibold text-amber-400/70 uppercase tracking-wider">Suggested</span>
+        <div className="px-3 py-1.5 border-t border-[#3c3c3c] shrink-0">
+          <div className="flex items-center gap-1 mb-1">
+            <Zap className="size-2.5 text-[#cca700]" />
+            <span className="text-[9px] font-semibold text-[#cca700] uppercase tracking-wider">Follow-up</span>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="space-y-0.5">
             {lastAssistantMsg.followUpQuestions!.map((fq) => (
               <button
                 key={fq.id}
                 onClick={() => handleFollowUpClick(fq.question)}
                 disabled={aiLoading}
-                className="flex items-center gap-1 text-left px-2 py-1 bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] hover:border-violet-500/30 rounded-lg transition-all duration-200 group disabled:opacity-40"
+                className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744] hover:bg-[#1e3a5f] border border-[#094771]/40 hover:border-[#007acc]/60 rounded-sm transition-colors group disabled:opacity-50"
               >
-                <ChevronRight className="size-2.5 text-violet-400/60 group-hover:text-violet-400 shrink-0 transition-colors" />
-                <span className="text-[10px] text-white/50 group-hover:text-white/80 leading-3 transition-colors">{fq.question}</span>
+                <ChevronRight className="size-2.5 text-[#007acc] shrink-0 group-hover:text-[#4db8ff]" />
+                <span className="text-[10px] text-[#8cc4e8] group-hover:text-white leading-3">{fq.question}</span>
               </button>
             ))}
           </div>
@@ -412,46 +440,63 @@ export function AIChatSection() {
       )}
 
       {/* ─── Input Area ─── */}
-      <div className="px-3 py-2 border-t border-white/[0.06] shrink-0 bg-[#1a1a2e]">
-        {pendingAction && (
-          <div className="flex items-center gap-1.5 mb-1.5 px-1">
-            <pendingAction.icon className="size-2.5" style={{ color: pendingAction.color }} />
-            <span className="text-[10px] font-medium" style={{ color: pendingAction.color }}>{pendingAction.label}</span>
-            <button
-              onClick={() => setPendingAction(null)}
-              className="ml-auto flex items-center justify-center size-4 rounded text-white/30 hover:text-white/60 hover:bg-white/[0.06] transition-colors"
-            >
-              <X className="size-2.5" />
-            </button>
+      <div className="px-3 py-2 border-t border-[#3c3c3c] shrink-0 relative">
+        {/* Slash Command Menu */}
+        {showSlashMenu && filteredCommands.length > 0 && (
+          <div
+            ref={slashMenuRef}
+            className="absolute bottom-full left-3 right-3 mb-1 bg-[#252526] border border-[#3c3c3c] rounded-lg shadow-xl overflow-hidden z-50"
+          >
+            <div className="px-2 py-1.5 border-b border-[#3c3c3c]">
+              <span className="text-[10px] text-[#858585] font-medium">Commands</span>
+            </div>
+            <div className="max-h-48 overflow-y-auto py-0.5" style={{ scrollbarWidth: "thin", scrollbarColor: "#444 transparent" }}>
+              {filteredCommands.map((cmd, idx) => {
+                const Icon = cmd.icon;
+                return (
+                  <button
+                    key={cmd.command}
+                    onClick={() => handleSlashSelect(cmd)}
+                    onMouseEnter={() => setSelectedSlashIndex(idx)}
+                    className={`flex items-center gap-2.5 w-full px-3 py-1.5 text-left transition-colors ${
+                      idx === selectedSlashIndex ? "bg-[#094771]" : "hover:bg-[#2a2d2e]"
+                    }`}
+                  >
+                    <Icon className="size-3.5 shrink-0 text-[#007acc]" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[11px] text-[#cccccc] font-medium">{cmd.command}</div>
+                      <div className="text-[10px] text-[#858585]">{cmd.description}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
+
         <div className="relative flex items-end gap-1.5">
           <div className="flex-1 relative">
             <textarea
               ref={inputRef}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => handleInputChange(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={
-                aiLoading ? "AI is thinking..." :
-                pendingAction ? pendingAction.inputPlaceholder || "Describe what you need..." :
-                "Ask anything about your code..."
-              }
+              placeholder={aiLoading ? "Copilot is thinking..." : "Ask Copilot or type / for commands..."}
               disabled={aiLoading}
               rows={1}
-              className="w-full bg-white/[0.04] text-[12px] text-white/85 placeholder-white/20 rounded-xl px-3 py-2 pr-8 outline-none border border-white/[0.06] focus:border-violet-500/40 focus:bg-white/[0.06] transition-all duration-200 resize-none disabled:opacity-40 leading-4"
+              className="w-full bg-[#3c3c3c] text-[12px] text-[#cccccc] placeholder-[#858585] rounded-md px-3 py-1.5 pr-8 outline-none border border-[#3c3c3c] focus:border-[#007acc] transition-colors resize-none disabled:opacity-50 leading-4"
               style={{ maxHeight: "120px" }}
             />
-            <div className="absolute right-2 bottom-1.5 flex items-center gap-0.5 text-white/15">
+            <div className="absolute right-2 bottom-1.5 text-[#858585]/40">
               <CornerDownLeft className="size-2.5" />
             </div>
           </div>
           <button
             onClick={handleSend}
             disabled={aiLoading || !input.trim()}
-            className="flex items-center justify-center size-8 rounded-xl bg-gradient-to-br from-violet-500/80 to-cyan-500/80 hover:from-violet-500 hover:to-cyan-500 text-white transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed shadow-lg shadow-violet-500/10"
+            className="flex items-center justify-center size-7 bg-[#007acc] hover:bg-[#1f8ad2] text-white rounded-md transition-colors disabled:opacity-50 shrink-0"
           >
-            <ArrowUp className="size-3.5" strokeWidth={2.5} />
+            <ArrowUp className="size-3.5" strokeWidth={2} />
           </button>
         </div>
       </div>
@@ -459,60 +504,98 @@ export function AIChatSection() {
   );
 }
 
-// ─── Empty State Component ──────────────────────────────────────────────
-function EmptyState({ onSuggestionClick }: { onSuggestionClick: (q: string) => void }) {
+// ─── Empty State ────────────────────────────────────────────────────────
+function EmptyState({
+  onSuggestionClick,
+  onSlashCommandClick,
+}: {
+  onSuggestionClick: (text: string) => void;
+  onSlashCommandClick: (cmd: SlashCommand) => void;
+}) {
+  const [showCommands, setShowCommands] = useState(false);
+
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6 py-8">
-      <div className="relative mb-4">
-        <div className="size-14 rounded-2xl bg-gradient-to-br from-violet-500/15 to-cyan-500/15 flex items-center justify-center border border-white/[0.06]">
-          <Sparkles className="size-6 text-violet-400/80" />
+    <div className="flex flex-col h-full px-4 py-6">
+      {/* Hero */}
+      <div className="flex flex-col items-center mb-6">
+        <div className="size-10 rounded-xl bg-[#094771] flex items-center justify-center mb-3">
+          <Sparkles className="size-5 text-[#73c991]" />
         </div>
-        <div className="absolute -bottom-1 -right-1 size-4 rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 flex items-center justify-center">
-          <Cpu className="size-2 text-white" />
-        </div>
+        <h3 className="text-[13px] font-semibold text-[#cccccc] mb-0.5">Copilot</h3>
+        <p className="text-[10px] text-[#858585] text-center leading-4">
+          Ask questions about your code<br />or type <code className="text-[#007acc] bg-[#3c3c3c] px-1 rounded text-[10px]">/</code> for commands
+        </p>
       </div>
 
-      <h3 className="text-[13px] font-semibold text-white/80 mb-1">How can I help?</h3>
-      <p className="text-[10px] text-white/30 text-center mb-5 leading-4">
-        I can explain, debug, review, generate,<br />and improve your code
-      </p>
-
-      <div className="w-full space-y-1">
+      {/* Suggestion prompts */}
+      <div className="space-y-1 mb-4">
+        <p className="text-[9px] uppercase tracking-wider text-[#858585] font-semibold mb-1.5 px-1">Try asking</p>
         {[
-          { icon: Code2, text: "Explain this code", color: "#73c991" },
-          { icon: Bug, text: "Find the bugs", color: "#f44747" },
-          { icon: Wand2, text: "Add a dark mode toggle", color: "#c678dd" },
-          { icon: Smartphone, text: "Make it responsive", color: "#e06c75" },
-          { icon: Accessibility, text: "Check accessibility", color: "#56b6c2" },
-          { icon: Lightbulb, text: "Generate a todo app", color: "#e5c07b" },
-        ].map(({ icon: Icon, text, color }) => (
+          "How can I improve this code?",
+          "What does this function do?",
+          "Add a dark mode toggle",
+          "Make the layout responsive",
+          "Fix the console errors",
+          "Generate a contact form",
+        ].map((text) => (
           <button
             key={text}
             onClick={() => onSuggestionClick(text)}
-            className="flex items-center gap-2.5 w-full px-3 py-1.5 rounded-lg bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.03] hover:border-white/[0.08] transition-all duration-200 group"
+            className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-md text-left hover:bg-[#2a2d2e] transition-colors group"
           >
-            <Icon className="size-3 shrink-0 transition-transform group-hover:scale-110" style={{ color }} />
-            <span className="text-[11px] text-white/40 group-hover:text-white/75 transition-colors">{text}</span>
+            <ChevronRight className="size-2.5 text-[#007acc]/50 group-hover:text-[#007acc] shrink-0 transition-colors" />
+            <span className="text-[11px] text-[#858585] group-hover:text-[#cccccc] transition-colors">{text}</span>
           </button>
         ))}
+      </div>
+
+      {/* Slash commands quick access */}
+      <div className="mt-auto">
+        <button
+          onClick={() => setShowCommands(!showCommands)}
+          className="flex items-center gap-1.5 w-full px-2.5 py-1.5 rounded-md text-left hover:bg-[#2a2d2e] transition-colors group"
+        >
+          <Terminal className="size-3 text-[#007acc]/60 group-hover:text-[#007acc] shrink-0 transition-colors" />
+          <span className="text-[11px] text-[#858585] group-hover:text-[#cccccc] transition-colors">
+            {showCommands ? "Hide commands" : "View all commands"}
+          </span>
+          <ChevronRight className={`size-2.5 text-[#858585] ml-auto transition-transform ${showCommands ? "rotate-90" : ""}`} />
+        </button>
+
+        {showCommands && (
+          <div className="mt-0.5 space-y-0.5 pl-1">
+            {SLASH_COMMANDS.map((cmd) => {
+              const Icon = cmd.icon;
+              return (
+                <button
+                  key={cmd.command}
+                  onClick={() => onSlashCommandClick(cmd)}
+                  className="flex items-center gap-2 w-full px-2 py-1 rounded-md text-left hover:bg-[#2a2d2e] transition-colors group"
+                >
+                  <Icon className="size-3 text-[#007acc]/50 group-hover:text-[#007acc] shrink-0 transition-colors" />
+                  <span className="text-[10px] text-[#73c991] font-mono group-hover:text-[#73c991]">{cmd.command}</span>
+                  <span className="text-[10px] text-[#858585] group-hover:text-[#aaaaaa] transition-colors">— {cmd.description}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-// ─── Message Bubble Component ────────────────────────────────────────────
+// ─── Message Bubble ─────────────────────────────────────────────────────
 function MessageBubble({
   message,
   onFollowUpClick,
   onApplyCode,
   aiLoading,
-  isLast,
 }: {
   message: AIMessage;
   onFollowUpClick: (question: string) => void;
   onApplyCode: (block: CodeBlock) => void;
   aiLoading: boolean;
-  isLast: boolean;
 }) {
   const isUser = message.role === "user";
   const [showFollowUps, setShowFollowUps] = useState(false);
@@ -521,16 +604,6 @@ function MessageBubble({
   const [copiedMessage, setCopiedMessage] = useState(false);
   const hasFollowUps = message.followUpQuestions && message.followUpQuestions.length > 0;
   const hasCodeBlocks = message.codeBlocks && message.codeBlocks.length > 0;
-
-  const getActionLabel = (action?: string) => {
-    const found = ALL_ACTIONS.find(a => a.action === action);
-    return found?.label || null;
-  };
-
-  const getActionColor = (action?: string) => {
-    const found = ALL_ACTIONS.find(a => a.action === action);
-    return found?.color || "#8b5cf6";
-  };
 
   const handleApply = (block: CodeBlock) => {
     onApplyCode(block);
@@ -549,45 +622,27 @@ function MessageBubble({
     setTimeout(() => setCopiedMessage(false), 2000);
   };
 
-  const timeStr = useMemo(() => {
-    const d = new Date(message.timestamp);
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }, [message.timestamp]);
+  // Find slash command for action badge
+  const slashCmd = message.action ? SLASH_COMMANDS.find(c => c.action === message.action) : null;
 
   if (isUser) {
     return (
-      <div className={`group py-1.5 ${message.isFollowUp ? "ml-6" : ""}`}>
-        {message.isFollowUp && (
-          <div className="flex items-center gap-1 ml-1 mb-1">
-            <div className="w-4 h-px bg-violet-500/30" />
-            <MessageCircle className="size-2 text-violet-400/50" />
-            <span className="text-[9px] text-violet-400/50 font-medium">follow-up</span>
-          </div>
-        )}
+      <div className={`group px-4 py-1.5 ${message.isFollowUp ? "" : ""}`}>
         <div className="flex gap-2 items-start">
           <div className="shrink-0 mt-0.5">
-            <div className="size-6 rounded-lg bg-white/[0.08] flex items-center justify-center border border-white/[0.06]">
-              <User className="size-3 text-white/50" />
+            <div className="size-5 rounded-md bg-[#3c3c3c] flex items-center justify-center">
+              <User className="size-2.5 text-[#858585]" />
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            {/* Action badge */}
-            {getActionLabel(message.action) && (
-              <div className="flex items-center gap-1.5 mb-1">
-                <span
-                  className="text-[9px] px-1.5 py-0.5 rounded-md font-semibold"
-                  style={{
-                    background: `${getActionColor(message.action)}15`,
-                    color: getActionColor(message.action),
-                    border: `1px solid ${getActionColor(message.action)}20`,
-                  }}
-                >
-                  {getActionLabel(message.action)}
+            {slashCmd && (
+              <div className="flex items-center gap-1 mb-0.5">
+                <span className="text-[9px] px-1.5 py-0.5 rounded-sm bg-[#094771]/50 text-[#73c991] font-mono">
+                  {slashCmd.command}
                 </span>
-                <span className="text-[9px] text-white/20">{timeStr}</span>
               </div>
             )}
-            <div className="text-[12px] text-white/75 leading-[1.5] break-words">
+            <div className="text-[12px] text-[#cccccc] leading-[1.5] break-words">
               {message.content}
             </div>
           </div>
@@ -598,144 +653,136 @@ function MessageBubble({
 
   // Assistant message
   return (
-    <div className="group py-1.5">
-      <div className="flex gap-2 items-start">
-        <div className="shrink-0 mt-0.5">
-          <div className="size-6 rounded-lg bg-gradient-to-br from-violet-500/20 to-cyan-500/20 flex items-center justify-center border border-violet-500/10">
-            <Sparkles className="size-3 text-violet-400" />
-          </div>
-        </div>
-        <div className="flex-1 min-w-0">
-          {/* Header with time & copy */}
-          <div className="flex items-center gap-2 mb-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <span className="text-[9px] text-white/20">{timeStr}</span>
-            <button
-              onClick={handleCopyMessage}
-              className="flex items-center gap-0.5 text-[9px] text-white/20 hover:text-white/50 transition-colors"
-            >
-              {copiedMessage ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
-              {copiedMessage ? "Copied" : "Copy"}
-            </button>
-          </div>
+    <div className="group">
+      {/* Separator line between messages */}
+      <div className="h-px bg-[#3c3c3c] mx-4 my-1" />
 
-          {/* Content */}
-          <div className="text-[12px] text-white/75 leading-[1.6] break-words ai-message-content">
-            <div
-              className="[&_pre]:my-2 [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-white/[0.06] [&_pre]:bg-[#0d1117] [&_pre]:overflow-x-auto [&_code]:text-[11px] [&_code]:font-mono [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_h1]:text-[14px] [&_h1]:font-bold [&_h1]:text-white/90 [&_h1]:mb-2 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-white/85 [&_h2]:mb-1.5 [&_h3]:text-[12px] [&_h3]:font-semibold [&_h3]:text-white/80 [&_h3]:mb-1 [&_ul]:pl-4 [&_ol]:pl-4 [&_li]:mb-0.5 [&_li]:text-white/65 [&_strong]:text-white/90 [&_strong]:font-semibold [&_a]:text-violet-400 [&_a]:underline [&_a]:underline-offset-2"
-              dangerouslySetInnerHTML={{ __html: formatMarkdown(message.content) }}
-            />
-          </div>
-
-          {/* Code blocks with apply/copy actions */}
-          {hasCodeBlocks && (
-            <div className="mt-2 space-y-2">
-              {message.codeBlocks!.filter(b => b.targetTab).map((block, idx) => {
-                const blockId = `${message.id}-${idx}`;
-                const isApplied = appliedBlocks.has(block.code);
-                const langLabel = block.language?.toUpperCase() || "CODE";
-                const tabLabel = block.targetTab === "html" ? "HTML" : block.targetTab === "css" ? "CSS" : "JS";
-
-                return (
-                  <div key={blockId} className="rounded-lg border border-white/[0.06] bg-[#0d1117] overflow-hidden">
-                    {/* Code block header */}
-                    <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.04]">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/[0.06] text-white/40 font-mono font-semibold">{langLabel}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleCopy(block.code, blockId)}
-                          className="flex items-center gap-1 px-1.5 py-0.5 text-[9px] rounded-md bg-white/[0.04] hover:bg-white/[0.08] text-white/35 hover:text-white/65 transition-all duration-200"
-                        >
-                          {copiedBlock === blockId ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
-                          {copiedBlock === blockId ? "Copied!" : "Copy"}
-                        </button>
-                        <button
-                          onClick={() => handleApply(block)}
-                          disabled={aiLoading || isApplied}
-                          className={`flex items-center gap-1 px-1.5 py-0.5 text-[9px] rounded-md transition-all duration-200 ${
-                            isApplied
-                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/20"
-                              : "bg-violet-500/15 hover:bg-violet-500/25 text-violet-400 border border-violet-500/20 hover:border-violet-500/30"
-                          } disabled:opacity-40`}
-                        >
-                          <ArrowDownToLine className="size-2.5" />
-                          {isApplied ? `Applied to ${tabLabel}` : `Apply to ${tabLabel}`}
-                        </button>
-                      </div>
-                    </div>
-                    {/* Code preview (collapsed, 4 lines max) */}
-                    <div className="px-3 py-2 max-h-20 overflow-hidden relative">
-                      <pre className="text-[10px] font-mono text-white/50 leading-4 whitespace-pre-wrap break-all">{block.code.slice(0, 300)}{block.code.length > 300 ? "..." : ""}</pre>
-                      {block.code.length > 300 && (
-                        <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-[#0d1117] to-transparent" />
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+      <div className="px-4 py-2">
+        <div className="flex gap-2 items-start">
+          <div className="shrink-0 mt-0.5">
+            <div className="size-5 rounded-md bg-[#094771] flex items-center justify-center">
+              <Sparkles className="size-2.5 text-[#73c991]" />
             </div>
-          )}
-
-          {/* Inline follow-up questions */}
-          {hasFollowUps && (
-            <div className="mt-2.5">
+          </div>
+          <div className="flex-1 min-w-0">
+            {/* Hover actions */}
+            <div className="flex items-center gap-1.5 mb-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
               <button
-                onClick={() => setShowFollowUps(!showFollowUps)}
-                className="flex items-center gap-1 text-[10px] text-violet-400/60 hover:text-violet-400 transition-colors duration-200"
+                onClick={handleCopyMessage}
+                className="flex items-center gap-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] transition-colors"
               >
-                <ChevronRight className={`size-2.5 transition-transform duration-200 ${showFollowUps ? "rotate-90" : ""}`} />
-                <span className="font-medium">
-                  {showFollowUps ? "Hide" : "Show"} suggestions ({message.followUpQuestions!.length})
-                </span>
+                {copiedMessage ? <Check className="size-2.5 text-[#73c991]" /> : <Copy className="size-2.5" />}
+                {copiedMessage ? "Copied" : "Copy"}
               </button>
-
-              {showFollowUps && (
-                <div className="mt-1.5 space-y-0.5">
-                  {message.followUpQuestions!.map((fq) => (
-                    <button
-                      key={fq.id}
-                      onClick={() => onFollowUpClick(fq.question)}
-                      disabled={aiLoading}
-                      className="flex items-center gap-1.5 w-full text-left px-2.5 py-1 bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.04] hover:border-violet-500/20 rounded-lg transition-all duration-200 group disabled:opacity-40"
-                    >
-                      <ChevronRight className="size-2.5 text-violet-400/50 group-hover:text-violet-400 shrink-0 transition-colors" />
-                      <span className="text-[10px] text-white/45 group-hover:text-white/80 leading-3 transition-colors">{fq.question}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          )}
+
+            {/* Content */}
+            <div className="text-[12px] text-[#cccccc] leading-[1.6] break-words ai-message-content">
+              <div
+                className="[&_pre]:my-2 [&_pre]:rounded-md [&_pre]:border [&_pre]:border-[#3c3c3c] [&_pre]:bg-[#1e1e1e] [&_pre]:overflow-x-auto [&_code]:text-[11px] [&_code]:font-mono [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_h1]:text-[14px] [&_h1]:font-bold [&_h1]:text-[#e0e0e0] [&_h1]:mb-2 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-[#e0e0e0] [&_h2]:mb-1.5 [&_h3]:text-[12px] [&_h3]:font-semibold [&_h3]:text-[#cccccc] [&_h3]:mb-1 [&_ul]:pl-4 [&_ol]:pl-4 [&_li]:mb-0.5 [&_li]:text-[#cccccc] [&_strong]:text-[#e0e0e0] [&_strong]:font-semibold [&_a]:text-[#3794ff] [&_a]:underline [&_a]:underline-offset-2"
+                dangerouslySetInnerHTML={{ __html: formatMarkdown(message.content) }}
+              />
+            </div>
+
+            {/* Code blocks with apply/copy */}
+            {hasCodeBlocks && (
+              <div className="mt-2 space-y-2">
+                {message.codeBlocks!.filter(b => b.targetTab).map((block, idx) => {
+                  const blockId = `${message.id}-${idx}`;
+                  const isApplied = appliedBlocks.has(block.code);
+                  const langLabel = block.language?.toUpperCase() || "CODE";
+                  const tabLabel = block.targetTab === "html" ? "HTML" : block.targetTab === "css" ? "CSS" : "JS";
+
+                  return (
+                    <div key={blockId} className="rounded-md border border-[#3c3c3c] bg-[#1e1e1e] overflow-hidden">
+                      <div className="flex items-center justify-between px-2.5 py-1 bg-[#2d2d2d] border-b border-[#3c3c3c]">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-sm bg-[#3c3c3c] text-[#858585] font-mono font-semibold">{langLabel}</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleCopy(block.code, blockId)}
+                            className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
+                          >
+                            {copiedBlock === blockId ? <Check className="size-2.5 text-[#73c991]" /> : <Copy className="size-2.5" />}
+                            {copiedBlock === blockId ? "Copied" : "Copy"}
+                          </button>
+                          <button
+                            onClick={() => handleApply(block)}
+                            disabled={aiLoading || isApplied}
+                            className={`flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded-sm transition-colors ${
+                              isApplied
+                                ? "bg-[#388a34]/30 text-[#73c991]"
+                                : "bg-[#094771] text-[#73c991] hover:bg-[#0e5a94]"
+                            } disabled:opacity-50`}
+                          >
+                            <ArrowDownToLine className="size-2.5" />
+                            {isApplied ? `Applied to ${tabLabel}` : `Apply to ${tabLabel}`}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="px-3 py-2 max-h-24 overflow-hidden relative">
+                        <pre className="text-[10px] font-mono text-[#858585] leading-4 whitespace-pre-wrap break-all">{block.code.slice(0, 400)}{block.code.length > 400 ? "..." : ""}</pre>
+                        {block.code.length > 400 && (
+                          <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-[#1e1e1e] to-transparent" />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Inline follow-up questions */}
+            {hasFollowUps && (
+              <div className="mt-2">
+                <button
+                  onClick={() => setShowFollowUps(!showFollowUps)}
+                  className="flex items-center gap-1 text-[10px] text-[#007acc] hover:text-[#4db8ff] transition-colors"
+                >
+                  <ChevronRight className={`size-2.5 transition-transform ${showFollowUps ? "rotate-90" : ""}`} />
+                  <span className="font-medium">
+                    {showFollowUps ? "Hide" : "Show"} follow-up ({message.followUpQuestions!.length})
+                  </span>
+                </button>
+
+                {showFollowUps && (
+                  <div className="mt-1 space-y-0.5">
+                    {message.followUpQuestions!.map((fq) => (
+                      <button
+                        key={fq.id}
+                        onClick={() => onFollowUpClick(fq.question)}
+                        disabled={aiLoading}
+                        className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744]/50 hover:bg-[#1e3a5f] border border-[#094771]/20 hover:border-[#007acc]/40 rounded-sm transition-colors group disabled:opacity-50"
+                      >
+                        <ChevronRight className="size-2 text-[#007acc] shrink-0" />
+                        <span className="text-[10px] text-[#8cc4e8] group-hover:text-white leading-3">{fq.question}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-// ─── Markdown to HTML Converter ──────────────────────────────────────────
+// ─── Markdown to HTML ───────────────────────────────────────────────────
 function formatMarkdown(text: string): string {
   return text
-    // Code blocks with language - wrap in custom structure
     .replace(/```(\w+)?\n([\s\S]*?)```/g, (_match, lang, code) => {
       const language = lang || "text";
       return `<pre><code class="language-${language}">${escapeHtml(code.trim())}</code></pre>`;
     })
-    // Inline code
-    .replace(/`([^`]+)`/g, '<code class="bg-white/[0.06] px-1.5 py-0.5 rounded text-[11px] text-violet-300/80 font-mono">$1</code>')
-    // Bold
+    .replace(/`([^`]+)`/g, '<code class="bg-[#2d2d2d] px-1 rounded text-[11px] text-[#ce9178] font-mono">$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    // Italic
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    // Headers
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    // Unordered lists
     .replace(/^- (.+)$/gm, '<li>$1</li>')
-    // Ordered lists
     .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-    // Line breaks
     .replace(/\n/g, '<br/>');
 }
 
