@@ -8,7 +8,13 @@ import {
   AlertTriangle,
   X,
   Filter,
+  Maximize2,
+  FileCode2,
+  FileType,
+  FileJson,
+  ChevronRight,
 } from "lucide-react";
+import type { TabType } from "@/store/code-store";
 
 const PANEL_TABS: { key: BottomPanelTab; label: string; icon: typeof Terminal }[] = [
   { key: "console", label: "Console", icon: Terminal },
@@ -22,15 +28,32 @@ const FILTER_OPTIONS: { key: ConsoleFilter; label: string }[] = [
   { key: "info", label: "Info" },
 ];
 
+const SOURCE_ICONS: Record<TabType, typeof FileCode2> = {
+  html: FileCode2,
+  css: FileType,
+  javascript: FileJson,
+};
+
+const SOURCE_COLORS: Record<TabType, string> = {
+  html: "#e44d26",
+  css: "#2965f1",
+  javascript: "#f7df1e",
+};
+
 export function ConsolePanel() {
   const {
     consoleEntries,
+    problems,
     clearConsole,
+    clearProblems,
     bottomPanelTab,
     consoleFilter,
     setBottomPanelTab,
     setBottomPanelOpen,
     setConsoleFilter,
+    setMaximizedPanel,
+    maximizedPanel,
+    setActiveTab,
   } = useCodeStore();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -46,6 +69,7 @@ export function ConsolePanel() {
       case "error":
         return "text-[#f44747]";
       case "warn":
+      case "warning":
         return "text-[#cca700]";
       case "info":
         return "text-[#3794ff]";
@@ -59,6 +83,7 @@ export function ConsolePanel() {
       case "error":
         return "✕";
       case "warn":
+      case "warning":
         return "⚠";
       case "info":
         return "ℹ";
@@ -67,7 +92,19 @@ export function ConsolePanel() {
     }
   };
 
-  // Filter entries based on console filter
+  const getEntryBg = (type: string) => {
+    switch (type) {
+      case "error":
+        return "bg-[#f4474710]";
+      case "warn":
+      case "warning":
+        return "bg-[#cca70010]";
+      default:
+        return "";
+    }
+  };
+
+  // Filter console entries
   const filteredEntries = consoleEntries.filter((entry) => {
     switch (consoleFilter) {
       case "errors":
@@ -83,6 +120,12 @@ export function ConsolePanel() {
 
   const errorCount = consoleEntries.filter((e) => e.type === "error").length;
   const warnCount = consoleEntries.filter((e) => e.type === "warn").length;
+  const infoCount = consoleEntries.filter((e) => e.type === "info" || e.type === "log").length;
+
+  const problemErrors = problems.filter((p) => p.type === "error").length;
+  const problemWarnings = problems.filter((p) => p.type === "warning").length;
+
+  const isMaximized = maximizedPanel === "console";
 
   return (
     <div className="flex flex-col h-full bg-[#1e1e1e]">
@@ -106,14 +149,27 @@ export function ConsolePanel() {
             >
               <Icon className="size-3.5" strokeWidth={1.5} />
               {label}
-              {key === "console" && consoleEntries.length > 0 && (
-                <span className="ml-0.5 text-[10px] bg-[#3c3c3c] px-1 py-px rounded-sm text-[#cccccc]">
-                  {filteredEntries.length}
+              {key === "console" && (
+                <span className="flex items-center gap-1 ml-1">
+                  {errorCount > 0 && (
+                    <span className="text-[10px] bg-[#f4474730] text-[#f44747] px-1 py-px rounded-sm">{errorCount}</span>
+                  )}
+                  {warnCount > 0 && (
+                    <span className="text-[10px] bg-[#cca70030] text-[#cca700] px-1 py-px rounded-sm">{warnCount}</span>
+                  )}
+                  {errorCount === 0 && warnCount === 0 && consoleEntries.length > 0 && (
+                    <span className="text-[10px] bg-[#3c3c3c] px-1 py-px rounded-sm text-[#cccccc]">{infoCount}</span>
+                  )}
                 </span>
               )}
-              {key === "problems" && (errorCount > 0 || warnCount > 0) && (
-                <span className="ml-0.5 text-[10px] bg-[#3c3c3c] px-1 py-px rounded-sm text-[#cccccc]">
-                  {errorCount + warnCount}
+              {key === "problems" && (problemErrors > 0 || problemWarnings > 0) && (
+                <span className="flex items-center gap-1 ml-1">
+                  {problemErrors > 0 && (
+                    <span className="text-[10px] bg-[#f4474730] text-[#f44747] px-1 py-px rounded-sm">{problemErrors}</span>
+                  )}
+                  {problemWarnings > 0 && (
+                    <span className="text-[10px] bg-[#cca70030] text-[#cca700] px-1 py-px rounded-sm">{problemWarnings}</span>
+                  )}
                 </span>
               )}
             </button>
@@ -151,6 +207,22 @@ export function ConsolePanel() {
               <Trash2 className="size-3" />
             </button>
           )}
+          {bottomPanelTab === "problems" && (
+            <button
+              onClick={clearProblems}
+              className="flex items-center justify-center size-6 text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
+              title="Clear problems"
+            >
+              <Trash2 className="size-3" />
+            </button>
+          )}
+          <button
+            onClick={() => setMaximizedPanel("console")}
+            className="flex items-center justify-center size-6 text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
+            title={isMaximized ? "Restore" : "Maximize"}
+          >
+            <Maximize2 className="size-3" />
+          </button>
           <button
             onClick={() => setBottomPanelOpen(false)}
             className="flex items-center justify-center size-6 text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
@@ -161,15 +233,12 @@ export function ConsolePanel() {
         </div>
       </div>
 
-      {/* Panel Content */}
+      {/* Console Content */}
       {bottomPanelTab === "console" && (
         <div
           ref={scrollRef}
           className="flex-1 overflow-y-auto px-4 py-1 font-mono text-[13px] min-h-0"
-          style={{
-            scrollbarWidth: "thin",
-            scrollbarColor: "#444 transparent",
-          }}
+          style={{ scrollbarWidth: "thin", scrollbarColor: "#444 transparent" }}
         >
           {filteredEntries.length === 0 ? (
             <div className="text-[#5a5a5a] italic py-2 text-[12px]">
@@ -181,42 +250,63 @@ export function ConsolePanel() {
             filteredEntries.map((entry) => (
               <div
                 key={entry.id}
-                className={`flex items-start gap-2 py-[2px] border-b border-[#2d2d2d] ${getEntryStyle(
-                  entry.type
-                )}`}
+                className={`flex items-start gap-2 py-[3px] border-b border-[#2d2d2d] ${getEntryStyle(entry.type)} ${getEntryBg(entry.type)} px-1 -mx-1 rounded-sm`}
               >
                 <span className="shrink-0 opacity-70 w-3 text-center text-[11px] mt-[2px]">
                   {getEntryPrefix(entry.type)}
                 </span>
                 <pre className="whitespace-pre-wrap break-all flex-1 text-[13px] leading-5">{entry.content}</pre>
+                {entry.source && (
+                  <span className="shrink-0 text-[10px] text-[#5a5a5a] mt-[3px]">{entry.source}</span>
+                )}
               </div>
             ))
           )}
         </div>
       )}
 
+      {/* Problems Content */}
       {bottomPanelTab === "problems" && (
-        <div className="flex-1 overflow-y-auto font-mono text-[13px] min-h-0">
-          {errorCount === 0 && warnCount === 0 ? (
+        <div className="flex-1 overflow-y-auto font-mono text-[13px] min-h-0" style={{ scrollbarWidth: "thin", scrollbarColor: "#444 transparent" }}>
+          {problems.length === 0 ? (
             <div className="flex items-center justify-center h-full text-[#5a5a5a] text-[12px]">
-              No problems detected
+              No problems detected in workspace
             </div>
           ) : (
-            consoleEntries
-              .filter((e) => e.type === "error" || e.type === "warn")
-              .map((entry) => (
-                <div
-                  key={entry.id}
-                  className={`flex items-start gap-2 px-4 py-[2px] border-b border-[#2d2d2d] ${getEntryStyle(
-                    entry.type
-                  )}`}
-                >
-                  <span className="shrink-0 opacity-70 w-3 text-center text-[11px] mt-[2px]">
-                    {getEntryPrefix(entry.type)}
-                  </span>
-                  <pre className="whitespace-pre-wrap break-all flex-1 text-[13px] leading-5">{entry.content}</pre>
-                </div>
-              ))
+            <div className="py-1">
+              {problems.map((problem) => {
+                const SourceIcon = SOURCE_ICONS[problem.source];
+                return (
+                  <button
+                    key={problem.id}
+                    onClick={() => setActiveTab(problem.source)}
+                    className={`flex items-start gap-2 w-full px-3 py-[4px] border-b border-[#2d2d2d] text-left hover:bg-[#2a2d2e] transition-colors ${getEntryBg(problem.type)}`}
+                  >
+                    <span className={`shrink-0 mt-[3px] text-[11px] ${getEntryStyle(problem.type)}`}>
+                      {getEntryPrefix(problem.type)}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-[12px] leading-4 ${getEntryStyle(problem.type)}`}>
+                        {problem.message}
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <SourceIcon
+                          className="size-3 shrink-0"
+                          style={{ color: SOURCE_COLORS[problem.source] }}
+                          strokeWidth={1.5}
+                        />
+                        <span className="text-[10px] text-[#858585]">
+                          {problem.source === "html" ? "index.html" : problem.source === "css" ? "style.css" : "script.js"}
+                          {problem.line ? `:${problem.line}` : ""}
+                          {problem.column ? `:${problem.column}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="size-3 text-[#5a5a5a] shrink-0 mt-1" />
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       )}

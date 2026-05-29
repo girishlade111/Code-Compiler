@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, useState } from "react";
+import { useEffect, useSyncExternalStore, useState, useCallback } from "react";
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -13,7 +13,9 @@ import { PreviewPanel } from "@/components/preview-panel";
 import { ConsolePanel } from "@/components/console-panel";
 import { StatusBar } from "@/components/status-bar";
 import { TitleBar } from "@/components/title-bar";
-import { useCodeStore, type PreviewDevice } from "@/store/code-store";
+import { useCodeStore, type PreviewDevice, type MaximizedPanel } from "@/store/code-store";
+import { lintCode } from "@/lib/linter";
+import { Maximize2, Minimize2 } from "lucide-react";
 
 const emptySubscribe = () => () => {};
 
@@ -40,7 +42,7 @@ const DEVICE_LABELS: Record<PreviewDevice, string> = {
 };
 
 export default function Home() {
-  const { layoutDirection, bottomPanelOpen, previewDevice } = useCodeStore();
+  const { layoutDirection, bottomPanelOpen, previewDevice, maximizedPanel, html, css, javascript, setProblems } = useCodeStore();
   const mounted = useHasMounted();
 
   // Listen for manual run events
@@ -48,10 +50,15 @@ export default function Home() {
     const handleRun = () => {
       window.dispatchEvent(new CustomEvent("preview-refresh"));
     };
-
     window.addEventListener("run-code", handleRun);
     return () => window.removeEventListener("run-code", handleRun);
   }, []);
+
+  // Lint code on changes
+  useEffect(() => {
+    const problems = lintCode(html, css, javascript);
+    setProblems(problems);
+  }, [html, css, javascript, setProblems]);
 
   if (!mounted) {
     return (
@@ -64,37 +71,57 @@ export default function Home() {
     );
   }
 
+  const isEditorMax = maximizedPanel === "editor";
+  const isPreviewMax = maximizedPanel === "preview";
+  const isConsoleMax = maximizedPanel === "console";
+
   return (
     <div className="flex flex-col h-screen bg-[#1e1e1e] overflow-hidden">
       {/* Title Bar */}
       <TitleBar />
 
-      {/* Main Layout: Activity Bar | Sidebar | Editor+Preview */}
+      {/* Main Layout */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Activity Bar */}
         <ActivityBar />
 
-        {/* Sidebar */}
-        <Sidebar />
+        {/* Sidebar - hidden when any panel is maximized */}
+        {maximizedPanel === "none" && <Sidebar />}
 
         {/* Editor + Preview + Console Area */}
         <ResizablePanelGroup
           direction={layoutDirection}
           className="flex-1 min-w-0"
         >
-          {/* Editor Group (with console at bottom) */}
-          <ResizablePanel defaultSize={50} minSize={25}>
+          {/* Editor Group */}
+          <ResizablePanel
+            defaultSize={50}
+            minSize={25}
+            style={{ display: isPreviewMax || isConsoleMax ? "none" : undefined }}
+            order={1}
+          >
             <ResizablePanelGroup direction="vertical" className="h-full">
               {/* Editor */}
-              <ResizablePanel defaultSize={bottomPanelOpen ? 70 : 100} minSize={30}>
-                <CodeEditor />
+              <ResizablePanel
+                defaultSize={bottomPanelOpen && !isConsoleMax ? 70 : 100}
+                minSize={30}
+              >
+                <div className="relative h-full">
+                  <CodeEditor />
+                  {/* Maximize button overlay */}
+                  <MaximizeButton panel="editor" isMaximized={isEditorMax} />
+                </div>
               </ResizablePanel>
 
               {/* Bottom Panel (Console) */}
-              {bottomPanelOpen && (
+              {(bottomPanelOpen || isConsoleMax) && (
                 <>
                   <ResizableHandle className="bg-[#252526] data-[panel-group-direction=vertical]:h-[2px] data-[panel-group-direction=vertical]:after:h-2 data-[panel-group-direction=vertical]:after:w-8 data-[panel-group-direction=vertical]:after:bg-[#4f4f4f] data-[panel-group-direction=vertical]:after:rounded-full data-[panel-group-direction=vertical]:after:-translate-y-1/2" />
-                  <ResizablePanel defaultSize={30} minSize={15} maxSize={60}>
+                  <ResizablePanel
+                    defaultSize={isConsoleMax ? 100 : 30}
+                    minSize={15}
+                    maxSize={isConsoleMax ? 100 : 60}
+                  >
                     <ConsolePanel />
                   </ResizablePanel>
                 </>
@@ -102,10 +129,18 @@ export default function Home() {
             </ResizablePanelGroup>
           </ResizablePanel>
 
-          <ResizableHandle className="bg-[#252526] data-[panel-group-direction=horizontal]:w-[2px] data-[panel-group-direction=horizontal]:after:w-2 data-[panel-group-direction=horizontal]:after:h-8 data-[panel-group-direction=horizontal]:after:bg-[#4f4f4f] data-[panel-group-direction=horizontal]:after:rounded-full data-[panel-group-direction=horizontal]:after:-translate-x-1/2" />
+          <ResizableHandle
+            className="bg-[#252526] data-[panel-group-direction=horizontal]:w-[2px] data-[panel-group-direction=horizontal]:after:w-2 data-[panel-group-direction=horizontal]:after:h-8 data-[panel-group-direction=horizontal]:after:bg-[#4f4f4f] data-[panel-group-direction=horizontal]:after:rounded-full data-[panel-group-direction=horizontal]:after:-translate-x-1/2"
+            style={{ display: isEditorMax || isConsoleMax ? "none" : undefined }}
+          />
 
           {/* Preview Panel */}
-          <ResizablePanel defaultSize={50} minSize={25}>
+          <ResizablePanel
+            defaultSize={50}
+            minSize={25}
+            style={{ display: isEditorMax || isConsoleMax ? "none" : undefined }}
+            order={2}
+          >
             <div className="flex flex-col h-full bg-[#1e1e1e]">
               {/* Preview Tab Header */}
               <div className="flex items-center h-[35px] bg-[#252526] border-b border-[#1e1e1e] shrink-0">
@@ -116,13 +151,19 @@ export default function Home() {
                   Preview
                 </div>
                 <div className="flex-1" />
-                {/* Device indicator */}
                 {previewDevice !== "responsive" && (
                   <div className="flex items-center mr-2 bg-[#094771] rounded-sm px-2 py-0.5 text-[11px] text-[#73c991] font-mono">
                     {DEVICE_LABELS[previewDevice]}
                   </div>
                 )}
-                {/* URL bar */}
+                {/* Maximize Preview */}
+                <button
+                  onClick={() => useCodeStore.getState().setMaximizedPanel("preview")}
+                  className="flex items-center justify-center size-7 text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors mr-1"
+                  title={isPreviewMax ? "Restore" : "Maximize Preview"}
+                >
+                  {isPreviewMax ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                </button>
                 <div className="flex items-center mr-2 bg-[#3c3c3c] rounded-sm px-2 py-0.5 text-[11px] text-[#858585] font-mono">
                   localhost:3000
                 </div>
@@ -137,7 +178,7 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Preview iframe - with optional device frame */}
+              {/* Preview iframe */}
               <div className="flex-1 min-h-0 overflow-auto flex justify-center">
                 <div
                   className="h-full transition-all duration-300"
@@ -159,6 +200,19 @@ export default function Home() {
       {/* Status Bar */}
       <StatusBar />
     </div>
+  );
+}
+
+// Maximize button for editor
+function MaximizeButton({ panel, isMaximized }: { panel: MaximizedPanel; isMaximized: boolean }) {
+  return (
+    <button
+      onClick={() => useCodeStore.getState().setMaximizedPanel(panel)}
+      className="absolute top-[70px] right-2 z-10 flex items-center justify-center size-7 bg-[#252526] border border-[#3c3c3c] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
+      title={isMaximized ? "Restore" : "Maximize Editor"}
+    >
+      {isMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+    </button>
   );
 }
 

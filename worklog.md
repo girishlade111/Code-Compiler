@@ -97,3 +97,53 @@ Stage Summary:
 - Preview panel with device frame sizing (mobile/tablet/desktop)
 - Status bar shows device, font family, theme, error counts
 - All features verified working via browser testing
+
+---
+Task ID: 4
+Agent: Main Agent
+Task: Add AI features, panel maximize/minimize, fix console/problems/errors/warnings
+
+Work Log:
+- Updated Zustand store with new types: MaximizedPanel, ProblemEntry, AIMessage, BottomPanelTab added "output"
+- Added state: maximizedPanel, problems[], aiMessages[], aiLoading
+- Added actions: setMaximizedPanel, setProblems, clearProblems, addAIMessage, clearAIMessages, setAiLoading
+- Created AI API route (src/app/api/ai/route.ts) using z-ai-web-dev-sdk with actions: chat, explain, debug, review, improve
+- Created code linter utility (src/lib/linter.ts) with real HTML/CSS/JS error detection:
+  - HTML: unclosed tags, unexpected closing tags, duplicate IDs
+  - CSS: missing semicolons, brace depth mismatch
+  - JavaScript: syntax errors (Function constructor), assignment in condition, unknown console methods, bracket/paren mismatch
+- Created AI Chat component (src/components/ai-chat.tsx) with:
+  - Quick actions: Explain Code, Find Bugs, Review Code, Improve Code
+  - Chat input with send button
+  - Markdown rendering for AI responses
+  - Loading animation with bouncing dots
+  - Clear chat button
+- Updated ActivityBar with Bot icon for AI Assistant
+- Updated Sidebar to include AIChatSection
+- Rewrote ConsolePanel with proper problems support:
+  - Separate Console and Problems tabs with badge counts
+  - Problems tab shows linted errors with source file icons, line numbers
+  - Clicking a problem navigates to the source file tab
+  - Color-coded badges (red for errors, yellow for warnings)
+  - Error/warning highlight backgrounds
+  - Maximize button on console panel
+  - Clear problems button
+- Updated page.tsx with panel maximize/minimize system:
+  - MaximizeButton overlay on editor (top-right corner)
+  - Maximize button on preview header
+  - Maximize button on console header
+  - When maximized, other panels hide; clicking again restores
+  - Sidebar auto-hides when any panel is maximized
+  - ResizableHandle visibility controlled by maximize state
+- Integrated linting: problems auto-update on every code change via useEffect
+- Lint passes cleanly, compiles successfully
+- All features verified working via browser testing
+
+Stage Summary:
+- AI Assistant with 5 actions (chat, explain, debug, review, improve) using z-ai-web-dev-sdk
+- Real code linting for HTML (unclosed tags, duplicate IDs), CSS (braces, semicolons), JS (syntax errors)
+- Panel maximize/minimize for editor, preview, and console with toggle behavior
+- Problems panel with clickable entries, source icons, line numbers, and badge counts
+- Console panel with proper error/warning badges and filter buttons
+- Activity bar updated with AI Assistant (Bot icon)
+- All verified working

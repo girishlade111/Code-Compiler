@@ -18,13 +18,13 @@ import {
   Smartphone,
   Tablet,
   MonitorDot,
-  Timer,
   Eraser,
   Filter,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { templates } from "@/lib/templates";
+import { AIChatSection } from "@/components/ai-chat";
 
 const FILE_MAP: Record<TabType, { name: string; icon: LucideIcon; color: string }> = {
   html: { name: "index.html", icon: FileCode2, color: "#e44d26" },
@@ -43,6 +43,7 @@ export function Sidebar() {
         {activeActivity === "explorer" && <ExplorerSection />}
         {activeActivity === "search" && <SearchSection />}
         {activeActivity === "run" && <RunSection />}
+        {activeActivity === "ai" && <AIChatSection />}
         {activeActivity === "extensions" && <ExtensionsSection />}
       </div>
     </div>

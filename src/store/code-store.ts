@@ -1,8 +1,8 @@
 import { create } from "zustand";
 
 export type TabType = "html" | "css" | "javascript";
-export type ActivityType = "explorer" | "search" | "run" | "extensions";
-export type BottomPanelTab = "console" | "problems";
+export type ActivityType = "explorer" | "search" | "run" | "extensions" | "ai";
+export type BottomPanelTab = "console" | "problems" | "output";
 export type LayoutDirection = "horizontal" | "vertical";
 export type CursorStyle = "line" | "block" | "underline" | "line-thin" | "block-outline" | "underline-thin";
 export type CursorBlinking = "blink" | "smooth" | "phase" | "expand" | "solid";
@@ -11,10 +11,29 @@ export type RenderWhitespace = "none" | "boundary" | "selection" | "trailing" | 
 export type EditorTheme = "vs-dark" | "vs" | "hc-black";
 export type ConsoleFilter = "all" | "errors" | "warnings" | "info";
 export type PreviewDevice = "responsive" | "mobile" | "tablet" | "desktop";
+export type MaximizedPanel = "none" | "editor" | "preview" | "console";
 
 export interface ConsoleEntry {
   id: string;
   type: "log" | "warn" | "error" | "info" | "result";
+  content: string;
+  timestamp: number;
+  source?: string;
+  line?: number;
+}
+
+export interface ProblemEntry {
+  id: string;
+  type: "error" | "warning";
+  message: string;
+  source: "html" | "css" | "javascript";
+  line?: number;
+  column?: number;
+}
+
+export interface AIMessage {
+  id: string;
+  role: "user" | "assistant";
   content: string;
   timestamp: number;
 }
@@ -39,6 +58,7 @@ export interface CodeState {
   bottomPanelOpen: boolean;
   bottomPanelTab: BottomPanelTab;
   layoutDirection: LayoutDirection;
+  maximizedPanel: MaximizedPanel;
 
   // Editor Settings
   fontSize: number;
@@ -57,6 +77,7 @@ export interface CodeState {
   formatOnPaste: boolean;
   fontLigatures: boolean;
   editorTheme: EditorTheme;
+  showLineHighlight: boolean;
 
   // Run & Debug Settings
   autoRun: boolean;
@@ -64,11 +85,15 @@ export interface CodeState {
   clearConsoleOnRun: boolean;
   consoleFilter: ConsoleFilter;
   previewDevice: PreviewDevice;
-  showLineHighlight: boolean;
 
-  // State
+  // Console & Problems
   consoleEntries: ConsoleEntry[];
+  problems: ProblemEntry[];
   isRunning: boolean;
+
+  // AI Chat
+  aiMessages: AIMessage[];
+  aiLoading: boolean;
 
   // Actions - Code
   setHtml: (code: string) => void;
@@ -84,6 +109,7 @@ export interface CodeState {
   toggleBottomPanel: () => void;
   setBottomPanelTab: (tab: BottomPanelTab) => void;
   setLayoutDirection: (direction: LayoutDirection) => void;
+  setMaximizedPanel: (panel: MaximizedPanel) => void;
 
   // Actions - Editor Settings
   setFontSize: (size: number) => void;
@@ -102,6 +128,7 @@ export interface CodeState {
   setFormatOnPaste: (enabled: boolean) => void;
   setFontLigatures: (enabled: boolean) => void;
   setEditorTheme: (theme: EditorTheme) => void;
+  setShowLineHighlight: (enabled: boolean) => void;
 
   // Actions - Run & Debug Settings
   setAutoRun: (autoRun: boolean) => void;
@@ -109,16 +136,26 @@ export interface CodeState {
   setClearConsoleOnRun: (enabled: boolean) => void;
   setConsoleFilter: (filter: ConsoleFilter) => void;
   setPreviewDevice: (device: PreviewDevice) => void;
-  setShowLineHighlight: (enabled: boolean) => void;
 
-  // Actions - Console
+  // Actions - Console & Problems
   addConsoleEntry: (entry: Omit<ConsoleEntry, "id" | "timestamp">) => void;
   clearConsole: () => void;
   setIsRunning: (running: boolean) => void;
+  setProblems: (problems: ProblemEntry[]) => void;
+  clearProblems: () => void;
+
+  // Actions - AI
+  addAIMessage: (message: Omit<AIMessage, "id" | "timestamp">) => void;
+  clearAIMessages: () => void;
+  setAiLoading: (loading: boolean) => void;
+
+  // Actions - Template
   loadTemplate: (template: CodeTemplate) => void;
 }
 
 let entryId = 0;
+let problemId = 0;
+let aiMsgId = 0;
 
 export const useCodeStore = create<CodeState>((set) => ({
   html: `<div class="container">
@@ -213,6 +250,7 @@ console.info('Edit the code and see live changes');`,
   bottomPanelOpen: true,
   bottomPanelTab: "console",
   layoutDirection: "horizontal",
+  maximizedPanel: "none",
 
   // Editor Settings
   fontSize: 14,
@@ -231,6 +269,7 @@ console.info('Edit the code and see live changes');`,
   formatOnPaste: true,
   fontLigatures: true,
   editorTheme: "vs-dark",
+  showLineHighlight: true,
 
   // Run & Debug Settings
   autoRun: true,
@@ -238,11 +277,15 @@ console.info('Edit the code and see live changes');`,
   clearConsoleOnRun: true,
   consoleFilter: "all",
   previewDevice: "responsive",
-  showLineHighlight: true,
 
-  // State
+  // Console & Problems
   consoleEntries: [],
+  problems: [],
   isRunning: false,
+
+  // AI
+  aiMessages: [],
+  aiLoading: false,
 
   // Actions - Code
   setHtml: (code) => set({ html: code }),
@@ -262,6 +305,7 @@ console.info('Edit the code and see live changes');`,
   toggleBottomPanel: () => set((s) => ({ bottomPanelOpen: !s.bottomPanelOpen })),
   setBottomPanelTab: (tab) => set({ bottomPanelTab: tab, bottomPanelOpen: true }),
   setLayoutDirection: (direction) => set({ layoutDirection: direction }),
+  setMaximizedPanel: (panel) => set((s) => ({ maximizedPanel: s.maximizedPanel === panel ? "none" : panel })),
 
   // Actions - Editor Settings
   setFontSize: (size) => set({ fontSize: size }),
@@ -280,6 +324,7 @@ console.info('Edit the code and see live changes');`,
   setFormatOnPaste: (enabled) => set({ formatOnPaste: enabled }),
   setFontLigatures: (enabled) => set({ fontLigatures: enabled }),
   setEditorTheme: (theme) => set({ editorTheme: theme }),
+  setShowLineHighlight: (enabled) => set({ showLineHighlight: enabled }),
 
   // Actions - Run & Debug Settings
   setAutoRun: (autoRun) => set({ autoRun }),
@@ -287,9 +332,8 @@ console.info('Edit the code and see live changes');`,
   setClearConsoleOnRun: (enabled) => set({ clearConsoleOnRun: enabled }),
   setConsoleFilter: (filter) => set({ consoleFilter: filter }),
   setPreviewDevice: (device) => set({ previewDevice: device }),
-  setShowLineHighlight: (enabled) => set({ showLineHighlight: enabled }),
 
-  // Actions - Console
+  // Actions - Console & Problems
   addConsoleEntry: (entry) =>
     set((state) => ({
       consoleEntries: [
@@ -299,6 +343,21 @@ console.info('Edit the code and see live changes');`,
     })),
   clearConsole: () => set({ consoleEntries: [] }),
   setIsRunning: (running) => set({ isRunning: running }),
+  setProblems: (problems) => set({ problems }),
+  clearProblems: () => set({ problems: [] }),
+
+  // Actions - AI
+  addAIMessage: (message) =>
+    set((state) => ({
+      aiMessages: [
+        ...state.aiMessages,
+        { ...message, id: String(++aiMsgId), timestamp: Date.now() },
+      ],
+    })),
+  clearAIMessages: () => set({ aiMessages: [] }),
+  setAiLoading: (loading) => set({ aiLoading: loading }),
+
+  // Actions - Template
   loadTemplate: (template) =>
     set({
       html: template.html,
