@@ -62,40 +62,16 @@ Task: Expand settings, add File menu download, enhance Run and Debug
 
 Work Log:
 - Massively expanded Zustand store with 15+ new settings: fontFamily, tabSize, lineNumbers, renderWhitespace, cursorStyle, cursorBlinking, bracketPairColorization, smoothScrolling, autoClosingBrackets, autoIndent, formatOnPaste, fontLigatures, editorTheme, debounceDelay, clearConsoleOnRun, consoleFilter, previewDevice, showLineHighlight
-- Rewrote Sidebar ExtensionsSection with comprehensive settings organized by category:
-  - APPEARANCE: Theme (Dark+/Light+/High Contrast), Font Family (8 options), Font Size, Tab Size
-  - EDITOR: Word Wrap, Minimap, Line Highlight, Font Ligatures, Bracket Pair Color, Auto Closing Brackets, Auto Indent, Format on Paste, Smooth Scrolling
-  - LINE NUMBERS: Display mode (On/Off/Relative/Interval), Whitespace rendering (None/Boundary/Selection/Trailing/All)
-  - CURSOR: Style (6 options), Blinking mode (5 options)
-- Rewrote Sidebar RunSection with new features:
-  - Configurable debounce delay slider (200-2000ms)
-  - Clear Console on Run toggle
-  - Console Filter (All/Errors/Warnings/Info)
-  - Preview Device selector (Responsive/Mobile 375px/Tablet 768px/Desktop 1200px) with icon grid
-  - Line Highlight toggle
-  - Quick Settings section (font size, word wrap, minimap)
-- Rewrote TitleBar with functional dropdown menus:
-  - File menu: New Project, Download Combined HTML, Download Separate Files, Download as Markdown, Copy All to Clipboard, Load templates
-  - Edit menu: Undo/Redo/Find/Replace (placeholder)
-  - View menu: Toggle Sidebar, Toggle Console, Switch Layout, Toggle Minimap, Toggle Word Wrap
-  - Run menu: Run Code (F5), Toggle Auto Run, Clear Console
-  - Help menu: Keyboard Shortcuts, About
-- Updated CodeEditor to wire all new settings to Monaco Editor options
-- Updated PreviewPanel with configurable debounce delay, clear-on-run, device frame sizing
-- Updated ConsolePanel with inline filter buttons (All/Errors/Warnings/Info)
-- Updated StatusBar with device size, tab size, font family, theme indicator, error/warning counts
-- Updated page.tsx with device frame display for preview panel
+- Rewrote Sidebar ExtensionsSection with comprehensive settings organized by category
+- Rewrote Sidebar RunSection with new features: debounce slider, console filters, device presets, quick settings
+- Rewrote TitleBar with functional dropdown menus (File/Edit/View/Run/Help)
+- Updated CodeEditor, PreviewPanel, ConsolePanel, StatusBar with all new settings
 - Created reusable UI components: ToggleSwitch, SectionHeader, Divider, SelectOption, SliderOption, ToggleRow
-- Fixed lint errors (duplicate checked prop)
-- All lint passes, compiles successfully, verified working
 
 Stage Summary:
 - Settings panel expanded from 3 options to 20+ configurable editor settings
 - File menu with 5 download/export options and template loading
 - Run and Debug section with debounce control, console filters, and device presets
-- Console panel with inline filter buttons
-- Preview panel with device frame sizing (mobile/tablet/desktop)
-- Status bar shows device, font family, theme, error counts
 - All features verified working via browser testing
 
 ---
@@ -104,46 +80,55 @@ Agent: Main Agent
 Task: Add AI features, panel maximize/minimize, fix console/problems/errors/warnings
 
 Work Log:
-- Updated Zustand store with new types: MaximizedPanel, ProblemEntry, AIMessage, BottomPanelTab added "output"
-- Added state: maximizedPanel, problems[], aiMessages[], aiLoading
-- Added actions: setMaximizedPanel, setProblems, clearProblems, addAIMessage, clearAIMessages, setAiLoading
-- Created AI API route (src/app/api/ai/route.ts) using z-ai-web-dev-sdk with actions: chat, explain, debug, review, improve
-- Created code linter utility (src/lib/linter.ts) with real HTML/CSS/JS error detection:
-  - HTML: unclosed tags, unexpected closing tags, duplicate IDs
-  - CSS: missing semicolons, brace depth mismatch
-  - JavaScript: syntax errors (Function constructor), assignment in condition, unknown console methods, bracket/paren mismatch
-- Created AI Chat component (src/components/ai-chat.tsx) with:
-  - Quick actions: Explain Code, Find Bugs, Review Code, Improve Code
-  - Chat input with send button
-  - Markdown rendering for AI responses
-  - Loading animation with bouncing dots
-  - Clear chat button
-- Updated ActivityBar with Bot icon for AI Assistant
-- Updated Sidebar to include AIChatSection
-- Rewrote ConsolePanel with proper problems support:
-  - Separate Console and Problems tabs with badge counts
-  - Problems tab shows linted errors with source file icons, line numbers
-  - Clicking a problem navigates to the source file tab
-  - Color-coded badges (red for errors, yellow for warnings)
-  - Error/warning highlight backgrounds
-  - Maximize button on console panel
-  - Clear problems button
-- Updated page.tsx with panel maximize/minimize system:
-  - MaximizeButton overlay on editor (top-right corner)
-  - Maximize button on preview header
-  - Maximize button on console header
-  - When maximized, other panels hide; clicking again restores
-  - Sidebar auto-hides when any panel is maximized
-  - ResizableHandle visibility controlled by maximize state
-- Integrated linting: problems auto-update on every code change via useEffect
-- Lint passes cleanly, compiles successfully
-- All features verified working via browser testing
+- Updated Zustand store with MaximizedPanel, ProblemEntry, AIMessage types
+- Created AI API route using z-ai-web-dev-sdk with actions: chat, explain, debug, review, improve
+- Created code linter utility with real HTML/CSS/JS error detection
+- Created AI Chat component with quick actions, markdown rendering, loading animation
+- Rewrote ConsolePanel with proper problems support and maximize button
+- Updated page.tsx with panel maximize/minimize system
 
 Stage Summary:
-- AI Assistant with 5 actions (chat, explain, debug, review, improve) using z-ai-web-dev-sdk
-- Real code linting for HTML (unclosed tags, duplicate IDs), CSS (braces, semicolons), JS (syntax errors)
-- Panel maximize/minimize for editor, preview, and console with toggle behavior
-- Problems panel with clickable entries, source icons, line numbers, and badge counts
-- Console panel with proper error/warning badges and filter buttons
-- Activity bar updated with AI Assistant (Bot icon)
+- AI Assistant with 5 actions using z-ai-web-dev-sdk
+- Real code linting for HTML, CSS, JavaScript
+- Panel maximize/minimize for editor, preview, and console
+- Problems panel with clickable entries and badge counts
 - All verified working
+
+---
+Task ID: 5
+Agent: Main Agent
+Task: Add follow-up question functionality to AI Assistant
+
+Work Log:
+- Read all existing source files to understand current AI implementation
+- Updated Zustand store (code-store.ts) with new types: FollowUpQuestion interface, updated AIMessage with action, followUpQuestions, and isFollowUp fields
+- Rewrote AI API route (api/ai/route.ts) with major enhancements:
+  - Added "followup" action type for contextual follow-up questions
+  - Accepts conversationHistory parameter for multi-turn context
+  - All AI actions now generate 2-3 follow-up questions via ---FOLLOW_UP--- markers
+  - Extract follow-up questions from AI response with robust regex (supports both with/without end marker)
+  - Strip follow-up markers from visible response text
+  - Full conversation history passed to AI for context-aware follow-up answers
+- Completely redesigned AI Chat component (ai-chat.tsx) with:
+  - Enhanced quick actions with description text for each action
+  - Improved empty state with suggested starter questions
+  - Follow-up question chips displayed below last AI response with Zap icon
+  - Inline expandable follow-up questions within each assistant message bubble
+  - Visual "follow-up" connector with MessageCircle icon for threaded messages
+  - Action badges on user messages showing which action was used
+  - Better header with clear button
+  - Improved placeholder text
+- Fixed TypeScript errors in API route
+- Fixed follow-up extraction regex to handle AI responses without closing marker
+- Tested API: follow-up questions properly extracted and response text is clean
+- All lint and TypeScript checks pass
+
+Stage Summary:
+- AI Assistant now supports full conversational follow-up questions
+- Multi-turn context: AI remembers full conversation history for follow-up answers
+- Auto-generated follow-up suggestions appear after every AI response (2-3 questions)
+- Clickable follow-up chips in bottom panel + inline expandable questions in message bubbles
+- Visual thread connectors show conversation flow
+- Action badges identify which quick action was used
+- Robust marker parsing handles various AI response formats
+- All verified working with API tests

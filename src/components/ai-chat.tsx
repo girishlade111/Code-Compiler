@@ -1,15 +1,31 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useCodeStore } from "@/store/code-store";
-import { Send, Trash2, Sparkles, Code2, Bug, MessageSquare, Wand2, Bot, User } from "lucide-react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { useCodeStore, type AIMessage, type FollowUpQuestion } from "@/store/code-store";
+import {
+  Send,
+  Trash2,
+  Sparkles,
+  Code2,
+  Bug,
+  MessageSquare,
+  Wand2,
+  Bot,
+  User,
+  MessageCircle,
+  ChevronRight,
+  RotateCcw,
+  Zap,
+} from "lucide-react";
 
 const QUICK_ACTIONS = [
-  { label: "Explain Code", action: "explain" as const, icon: Code2 },
-  { label: "Find Bugs", action: "debug" as const, icon: Bug },
-  { label: "Review Code", action: "review" as const, icon: MessageSquare },
-  { label: "Improve Code", action: "improve" as const, icon: Wand2 },
+  { label: "Explain Code", action: "explain" as const, icon: Code2, desc: "Understand what the code does" },
+  { label: "Find Bugs", action: "debug" as const, icon: Bug, desc: "Identify issues and errors" },
+  { label: "Review Code", action: "review" as const, icon: MessageSquare, desc: "Best practices & quality" },
+  { label: "Improve Code", action: "improve" as const, icon: Wand2, desc: "Optimize & refactor" },
 ];
+
+let followUpId = 0;
 
 export function AIChatSection() {
   const { aiMessages, aiLoading, addAIMessage, clearAIMessages, setAiLoading, html, css, javascript, activeTab } = useCodeStore();
@@ -23,28 +39,33 @@ export function AIChatSection() {
     }
   }, [aiMessages, aiLoading]);
 
-  const getCode = () => {
+  const getCode = useCallback(() => {
     switch (activeTab) {
       case "html": return html;
       case "css": return css;
       case "javascript": return javascript;
     }
-  };
+  }, [activeTab, html, css, javascript]);
 
-  const getLanguage = () => {
+  const getLanguage = useCallback(() => {
     switch (activeTab) {
       case "html": return "HTML";
       case "css": return "CSS";
       case "javascript": return "JavaScript";
     }
-  };
+  }, [activeTab]);
 
-  const sendToAI = async (action: string, message?: string) => {
+  const sendToAI = async (action: string, message?: string, isFollowUp = false) => {
     const userMessage = message || input.trim();
     if (!userMessage && action === "chat") return;
 
-    if (action === "chat") {
-      addAIMessage({ role: "user", content: userMessage });
+    // Add user message
+    if (action === "chat" || action === "followup") {
+      addAIMessage({
+        role: "user",
+        content: userMessage,
+        isFollowUp: action === "followup",
+      });
       setInput("");
     } else {
       addAIMessage({
@@ -53,14 +74,23 @@ export function AIChatSection() {
                  action === "debug" ? "Find bugs in this code" :
                  action === "review" ? "Review this code" :
                  "Improve this code",
+        action,
       });
     }
 
     setAiLoading(true);
 
     try {
-      const code = action === "chat" ? "" : getCode();
-      const language = action === "chat" ? "" : getLanguage();
+      const code = (action === "chat" || action === "followup") ? "" : getCode();
+      const language = (action === "chat" || action === "followup") ? "" : getLanguage();
+
+      // Build conversation history for follow-up questions
+      const conversationHistory = (action === "followup" || action === "chat")
+        ? aiMessages.map((msg) => ({
+            role: msg.role,
+            content: msg.content,
+          }))
+        : [];
 
       const res = await fetch("/api/ai", {
         method: "POST",
@@ -69,21 +99,44 @@ export function AIChatSection() {
           action,
           code,
           language,
-          messages: action === "chat" ? [{ role: "user", content: userMessage }] : [],
+          messages: (action === "chat" || action === "followup") ? [{ role: "user", content: userMessage }] : [],
+          conversationHistory,
         }),
       });
 
       const data = await res.json();
       if (data.success) {
-        addAIMessage({ role: "assistant", content: data.response });
+        // Parse follow-up questions from the response
+        const followUps: FollowUpQuestion[] = (data.followUpQuestions || []).map((q: string) => ({
+          id: String(++followUpId),
+          question: q,
+        }));
+
+        addAIMessage({
+          role: "assistant",
+          content: data.response,
+          action,
+          followUpQuestions: followUps.length > 0 ? followUps : undefined,
+        });
       } else {
-        addAIMessage({ role: "assistant", content: `Error: ${data.error || "AI request failed"}` });
+        addAIMessage({
+          role: "assistant",
+          content: `Error: ${data.error || "AI request failed"}`,
+        });
       }
     } catch {
-      addAIMessage({ role: "assistant", content: "Error: Could not connect to AI service." });
+      addAIMessage({
+        role: "assistant",
+        content: "Error: Could not connect to AI service.",
+      });
     } finally {
       setAiLoading(false);
     }
+  };
+
+  const handleFollowUpClick = (question: string) => {
+    if (aiLoading) return;
+    sendToAI("followup", question, true);
   };
 
   const handleSend = () => {
@@ -98,23 +151,47 @@ export function AIChatSection() {
     }
   };
 
+  // Focus input on mount
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Get last assistant message's follow-ups
+  const lastAssistantMsg = [...aiMessages].reverse().find(m => m.role === "assistant");
+  const hasFollowUps = lastAssistantMsg?.followUpQuestions && lastAssistantMsg.followUpQuestions.length > 0;
+
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center h-9 px-2 text-[11px] font-semibold tracking-wider text-[#bbbbbb] uppercase shrink-0">
-        AI Assistant
+      {/* Header */}
+      <div className="flex items-center justify-between h-9 px-2 shrink-0">
+        <div className="flex items-center gap-1.5">
+          <Sparkles className="size-3.5 text-[#007acc]" />
+          <span className="text-[11px] font-semibold tracking-wider text-[#bbbbbb] uppercase">AI Assistant</span>
+        </div>
+        <button
+          onClick={clearAIMessages}
+          className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
+          title="Clear chat"
+        >
+          <RotateCcw className="size-2.5" />
+          Clear
+        </button>
       </div>
 
       {/* Quick Actions */}
       <div className="px-2 pb-2 grid grid-cols-2 gap-1">
-        {QUICK_ACTIONS.map(({ label, action, icon: Icon }) => (
+        {QUICK_ACTIONS.map(({ label, action, icon: Icon, desc }) => (
           <button
             key={action}
             onClick={() => sendToAI(action)}
             disabled={aiLoading}
-            className="flex items-center gap-1 px-2 py-1 bg-[#094771] hover:bg-[#0e5a94] text-[#73c991] text-[10px] rounded-sm transition-colors disabled:opacity-50"
+            className="flex flex-col items-start gap-0.5 px-2 py-1.5 bg-[#094771]/60 hover:bg-[#0e5a94] text-left rounded-sm transition-colors disabled:opacity-50 group"
           >
-            <Icon className="size-3" />
-            {label}
+            <div className="flex items-center gap-1.5">
+              <Icon className="size-3 text-[#73c991] group-hover:text-[#a0e8b6]" />
+              <span className="text-[10px] font-medium text-[#73c991] group-hover:text-[#a0e8b6]">{label}</span>
+            </div>
+            <span className="text-[9px] text-[#5a8aaa] group-hover:text-[#7ab0d0] pl-[18px]">{desc}</span>
           </button>
         ))}
       </div>
@@ -124,41 +201,41 @@ export function AIChatSection() {
       {/* Messages */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-2 py-2 space-y-2 min-h-0"
+        className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0"
         style={{ scrollbarWidth: "thin", scrollbarColor: "#444 transparent" }}
       >
         {aiMessages.length === 0 && !aiLoading && (
           <div className="text-center py-4">
-            <Sparkles className="size-6 text-[#007acc] mx-auto mb-2" />
-            <p className="text-[12px] text-[#858585] mb-1">AI Coding Assistant</p>
-            <p className="text-[11px] text-[#5a5a5a]">
-              Ask questions, explain code, find bugs, or get code reviews.
+            <div className="size-12 rounded-full bg-[#094771]/30 flex items-center justify-center mx-auto mb-3">
+              <Sparkles className="size-5 text-[#007acc]" />
+            </div>
+            <p className="text-[12px] text-[#858585] mb-1 font-medium">AI Coding Assistant</p>
+            <p className="text-[11px] text-[#5a5a5a] leading-4">
+              Ask questions, explain code,<br />find bugs, or get code reviews.
             </p>
+            <div className="mt-3 space-y-1">
+              <p className="text-[9px] uppercase tracking-wider text-[#4a4a4a] font-semibold">Try asking</p>
+              {["How do I center a div?", "Explain CSS flexbox", "Fix my JavaScript error"].map((q) => (
+                <button
+                  key={q}
+                  onClick={() => { setInput(q); }}
+                  className="block w-full text-[11px] text-[#5a8aaa] hover:text-[#7ab0d0] bg-[#1e1e1e] hover:bg-[#2d2d2d] rounded-sm px-2 py-1 transition-colors"
+                >
+                  &quot;{q}&quot;
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        {aiMessages.map((msg) => (
-          <div key={msg.id} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : ""}`}>
-            {msg.role === "assistant" && (
-              <div className="shrink-0 size-5 rounded-full bg-[#094771] flex items-center justify-center mt-0.5">
-                <Bot className="size-3 text-[#73c991]" />
-              </div>
-            )}
-            <div
-              className={`max-w-[85%] rounded-lg px-2.5 py-1.5 text-[12px] leading-4 overflow-hidden ${
-                msg.role === "user"
-                  ? "bg-[#094771] text-[#e0e0e0]"
-                  : "bg-[#2d2d2d] text-[#cccccc]"
-              }`}
-            >
-              <div className="whitespace-pre-wrap break-words [&_pre]:bg-[#1e1e1e] [&_pre]:rounded [&_pre]:p-2 [&_pre]:my-1 [&_pre]:overflow-x-auto [&_code]:text-[11px] [&_code]:font-mono [&_p]:mb-1 [&_h1]:text-[13px] [&_h1]:font-bold [&_h2]:text-[12px] [&_h2]:font-bold [&_h3]:text-[12px] [&_h3]:font-semibold [&_ul]:pl-3 [&_ol]:pl-3 [&_li]:mb-0.5 [&_strong]:text-white [&_a]:text-[#3794ff]" dangerouslySetInnerHTML={{ __html: formatMarkdown(msg.content) }} />
-            </div>
-            {msg.role === "user" && (
-              <div className="shrink-0 size-5 rounded-full bg-[#3c3c3c] flex items-center justify-center mt-0.5">
-                <User className="size-3 text-[#858585]" />
-              </div>
-            )}
-          </div>
+        {aiMessages.map((msg, idx) => (
+          <MessageBubble
+            key={msg.id}
+            message={msg}
+            onFollowUpClick={handleFollowUpClick}
+            aiLoading={aiLoading}
+            isLast={idx === aiMessages.length - 1}
+          />
         ))}
 
         {aiLoading && (
@@ -177,6 +254,29 @@ export function AIChatSection() {
         )}
       </div>
 
+      {/* Follow-up Quick Suggestions (when available) */}
+      {hasFollowUps && !aiLoading && lastAssistantMsg && (
+        <div className="px-2 py-1.5 border-t border-[#2d2d2d] shrink-0">
+          <div className="flex items-center gap-1 mb-1.5">
+            <Zap className="size-2.5 text-[#cca700]" />
+            <span className="text-[9px] font-semibold text-[#cca700] uppercase tracking-wider">Follow-up</span>
+          </div>
+          <div className="space-y-1">
+            {lastAssistantMsg.followUpQuestions!.map((fq) => (
+              <button
+                key={fq.id}
+                onClick={() => handleFollowUpClick(fq.question)}
+                disabled={aiLoading}
+                className="flex items-center gap-1.5 w-full text-left px-2 py-1 bg-[#1a2744] hover:bg-[#1e3a5f] border border-[#094771]/40 hover:border-[#007acc]/60 rounded-sm transition-colors group disabled:opacity-50"
+              >
+                <ChevronRight className="size-2.5 text-[#007acc] shrink-0 group-hover:text-[#4db8ff]" />
+                <span className="text-[10px] text-[#8cc4e8] group-hover:text-white leading-3">{fq.question}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Input */}
       <div className="px-2 py-2 border-t border-[#3c3c3c] shrink-0">
         <div className="flex items-center gap-1">
@@ -186,7 +286,7 @@ export function AIChatSection() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask AI anything..."
+            placeholder={aiLoading ? "AI is thinking..." : "Ask a follow-up or new question..."}
             disabled={aiLoading}
             className="flex-1 bg-[#3c3c3c] text-[12px] text-[#cccccc] placeholder-[#858585] rounded-sm px-2 py-1.5 outline-none border border-[#3c3c3c] focus:border-[#007acc] transition-colors disabled:opacity-50"
           />
@@ -197,14 +297,115 @@ export function AIChatSection() {
           >
             <Send className="size-3" />
           </button>
-          <button
-            onClick={clearAIMessages}
-            className="flex items-center justify-center size-7 bg-[#3c3c3c] hover:bg-[#505050] text-[#858585] rounded-sm transition-colors"
-            title="Clear chat"
-          >
-            <Trash2 className="size-3" />
-          </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Message Bubble Component ────────────────────────────────────────
+function MessageBubble({
+  message,
+  onFollowUpClick,
+  aiLoading,
+  isLast,
+}: {
+  message: AIMessage;
+  onFollowUpClick: (question: string) => void;
+  aiLoading: boolean;
+  isLast: boolean;
+}) {
+  const isUser = message.role === "user";
+  const [showFollowUps, setShowFollowUps] = useState(false);
+  const hasFollowUps = message.followUpQuestions && message.followUpQuestions.length > 0;
+
+  // Action label for user messages with actions
+  const getActionLabel = (action?: string) => {
+    switch (action) {
+      case "explain": return "Explain";
+      case "debug": return "Debug";
+      case "review": return "Review";
+      case "improve": return "Improve";
+      default: return null;
+    }
+  };
+
+  return (
+    <div className={`group ${message.isFollowUp ? "ml-4" : ""}`}>
+      {/* Follow-up connector line */}
+      {message.isFollowUp && (
+        <div className="flex items-center gap-1 ml-2 mb-1">
+          <div className="w-3 h-px bg-[#007acc]/40" />
+          <MessageCircle className="size-2 text-[#007acc]/60" />
+          <span className="text-[9px] text-[#007acc]/60 font-medium">follow-up</span>
+        </div>
+      )}
+
+      <div className={`flex gap-2 ${isUser ? "justify-end" : ""}`}>
+        {message.role === "assistant" && (
+          <div className="shrink-0 size-5 rounded-full bg-[#094771] flex items-center justify-center mt-0.5">
+            <Bot className="size-3 text-[#73c991]" />
+          </div>
+        )}
+        <div className={`max-w-[88%] ${isUser ? "" : "flex flex-col"}`}>
+          {/* Action badge */}
+          {isUser && getActionLabel(message.action) && (
+            <div className="flex items-center justify-end mb-0.5">
+              <span className="text-[9px] px-1.5 py-0.5 bg-[#094771]/60 text-[#73c991] rounded-sm font-medium">
+                {getActionLabel(message.action)}
+              </span>
+            </div>
+          )}
+
+          <div
+            className={`rounded-lg px-2.5 py-1.5 text-[12px] leading-4 overflow-hidden ${
+              isUser
+                ? "bg-[#094771] text-[#e0e0e0]"
+                : "bg-[#2d2d2d] text-[#cccccc]"
+            }`}
+          >
+            <div
+              className="whitespace-pre-wrap break-words [&_pre]:bg-[#1e1e1e] [&_pre]:rounded [&_pre]:p-2 [&_pre]:my-1 [&_pre]:overflow-x-auto [&_code]:text-[11px] [&_code]:font-mono [&_p]:mb-1 [&_h1]:text-[13px] [&_h1]:font-bold [&_h2]:text-[12px] [&_h2]:font-bold [&_h3]:text-[12px] [&_h3]:font-semibold [&_ul]:pl-3 [&_ol]:pl-3 [&_li]:mb-0.5 [&_strong]:text-white [&_a]:text-[#3794ff]"
+              dangerouslySetInnerHTML={{ __html: formatMarkdown(message.content) }}
+            />
+          </div>
+
+          {/* Inline follow-up questions (inside assistant messages) */}
+          {hasFollowUps && !isUser && (
+            <div className="mt-1">
+              <button
+                onClick={() => setShowFollowUps(!showFollowUps)}
+                className="flex items-center gap-1 text-[9px] text-[#007acc] hover:text-[#4db8ff] transition-colors"
+              >
+                <ChevronRight className={`size-2.5 transition-transform ${showFollowUps ? "rotate-90" : ""}`} />
+                <span className="font-medium">
+                  {showFollowUps ? "Hide" : "Show"} follow-up questions ({message.followUpQuestions!.length})
+                </span>
+              </button>
+
+              {showFollowUps && (
+                <div className="mt-1 space-y-0.5">
+                  {message.followUpQuestions!.map((fq) => (
+                    <button
+                      key={fq.id}
+                      onClick={() => onFollowUpClick(fq.question)}
+                      disabled={aiLoading}
+                      className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744]/50 hover:bg-[#1e3a5f] border border-[#094771]/20 hover:border-[#007acc]/40 rounded-sm transition-colors disabled:opacity-50"
+                    >
+                      <ChevronRight className="size-2 text-[#007acc] shrink-0" />
+                      <span className="text-[10px] text-[#8cc4e8] hover:text-white leading-3">{fq.question}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        {isUser && (
+          <div className="shrink-0 size-5 rounded-full bg-[#3c3c3c] flex items-center justify-center mt-0.5">
+            <User className="size-3 text-[#858585]" />
+          </div>
+        )}
       </div>
     </div>
   );

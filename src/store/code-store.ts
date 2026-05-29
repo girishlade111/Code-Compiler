@@ -31,11 +31,19 @@ export interface ProblemEntry {
   column?: number;
 }
 
+export interface FollowUpQuestion {
+  id: string;
+  question: string;
+}
+
 export interface AIMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: number;
+  action?: string;
+  followUpQuestions?: FollowUpQuestion[];
+  isFollowUp?: boolean;
 }
 
 export interface CodeTemplate {
