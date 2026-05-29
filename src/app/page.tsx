@@ -13,7 +13,7 @@ import { PreviewPanel } from "@/components/preview-panel";
 import { ConsolePanel } from "@/components/console-panel";
 import { StatusBar } from "@/components/status-bar";
 import { TitleBar } from "@/components/title-bar";
-import { useCodeStore } from "@/store/code-store";
+import { useCodeStore, type PreviewDevice } from "@/store/code-store";
 
 const emptySubscribe = () => () => {};
 
@@ -25,8 +25,22 @@ function useHasMounted() {
   );
 }
 
+const DEVICE_WIDTHS: Record<PreviewDevice, string | undefined> = {
+  responsive: undefined,
+  mobile: "375px",
+  tablet: "768px",
+  desktop: "1200px",
+};
+
+const DEVICE_LABELS: Record<PreviewDevice, string> = {
+  responsive: "Responsive",
+  mobile: "iPhone SE — 375px",
+  tablet: "iPad — 768px",
+  desktop: "Desktop — 1200px",
+};
+
 export default function Home() {
-  const { layoutDirection, bottomPanelOpen } = useCodeStore();
+  const { layoutDirection, bottomPanelOpen, previewDevice } = useCodeStore();
   const mounted = useHasMounted();
 
   // Listen for manual run events
@@ -102,6 +116,12 @@ export default function Home() {
                   Preview
                 </div>
                 <div className="flex-1" />
+                {/* Device indicator */}
+                {previewDevice !== "responsive" && (
+                  <div className="flex items-center mr-2 bg-[#094771] rounded-sm px-2 py-0.5 text-[11px] text-[#73c991] font-mono">
+                    {DEVICE_LABELS[previewDevice]}
+                  </div>
+                )}
                 {/* URL bar */}
                 <div className="flex items-center mr-2 bg-[#3c3c3c] rounded-sm px-2 py-0.5 text-[11px] text-[#858585] font-mono">
                   localhost:3000
@@ -117,9 +137,19 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Preview iframe */}
-              <div className="flex-1 min-h-0">
-                <PreviewPanelWithRefresh />
+              {/* Preview iframe - with optional device frame */}
+              <div className="flex-1 min-h-0 overflow-auto flex justify-center">
+                <div
+                  className="h-full transition-all duration-300"
+                  style={{
+                    width: DEVICE_WIDTHS[previewDevice] || "100%",
+                    maxWidth: "100%",
+                    borderLeft: previewDevice !== "responsive" ? "1px solid #3c3c3c" : undefined,
+                    borderRight: previewDevice !== "responsive" ? "1px solid #3c3c3c" : undefined,
+                  }}
+                >
+                  <PreviewPanelWithRefresh />
+                </div>
               </div>
             </div>
           </ResizablePanel>

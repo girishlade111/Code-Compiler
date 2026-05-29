@@ -29,6 +29,17 @@ const BREADCRUMB_MAP: Record<TabType, string> = {
   javascript: "my-project > script.js",
 };
 
+const FONT_FAMILY_MAP: Record<string, string> = {
+  "Geist Mono": "'Geist Mono', 'Fira Code', Consolas, monospace",
+  "Fira Code": "'Fira Code', Consolas, monospace",
+  "Cascadia Code": "'Cascadia Code', Consolas, monospace",
+  "JetBrains Mono": "'JetBrains Mono', Consolas, monospace",
+  "Source Code Pro": "'Source Code Pro', Consolas, monospace",
+  Consolas: "Consolas, 'Courier New', monospace",
+  "Courier New": "'Courier New', monospace",
+  monospace: "monospace",
+};
+
 export function CodeEditor() {
   const {
     activeTab,
@@ -40,13 +51,26 @@ export function CodeEditor() {
     setCss,
     setJavascript,
     fontSize,
+    fontFamily,
+    tabSize,
     wordWrap,
     minimap,
+    lineNumbers,
+    renderWhitespace,
+    cursorStyle,
+    cursorBlinking,
+    bracketPairColorization,
+    smoothScrolling,
+    autoClosingBrackets,
+    autoIndent,
+    formatOnPaste,
+    fontLigatures,
+    editorTheme,
+    showLineHighlight,
   } = useCodeStore();
 
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const [isEditorReady, setIsEditorReady] = useState(false);
-  const [cursorPosition, setCursorPosition] = useState({ line: 1, column: 1 });
 
   const getCode = useCallback(() => {
     switch (activeTab) {
@@ -81,11 +105,6 @@ export function CodeEditor() {
     editorRef.current = editor;
     setIsEditorReady(true);
     editor.focus();
-
-    // Track cursor position
-    editor.onDidChangeCursorPosition((e) => {
-      setCursorPosition({ line: e.position.lineNumber, column: e.position.column });
-    });
   }, []);
 
   // Update editor model when tab changes
@@ -103,7 +122,8 @@ export function CodeEditor() {
   }, [activeTab, isEditorReady]);
 
   const tabs: TabType[] = ["html", "css", "javascript"];
-  const currentFile = FILE_INFO[activeTab];
+
+  const resolvedFontFamily = FONT_FAMILY_MAP[fontFamily] || FONT_FAMILY_MAP["Geist Mono"];
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-[#1e1e1e]">
@@ -135,7 +155,6 @@ export function CodeEditor() {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  // Switch to another tab if closing the active one
                   if (isActive) {
                     const otherTabs = tabs.filter((t) => t !== key);
                     if (otherTabs.length > 0) setActiveTab(otherTabs[0]);
@@ -167,24 +186,27 @@ export function CodeEditor() {
           value={getCode()}
           onChange={(value) => setCode(value)}
           onMount={handleEditorMount}
-          theme="vs-dark"
+          theme={editorTheme}
           options={{
             fontSize,
-            fontFamily: "'Geist Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace",
-            fontLigatures: true,
+            fontFamily: resolvedFontFamily,
+            fontLigatures,
             minimap: { enabled: minimap, scale: 1, showSlider: "mouseover" },
             scrollBeyondLastLine: false,
             wordWrap: wordWrap ? "on" : "off",
             automaticLayout: true,
-            tabSize: 2,
+            tabSize,
             padding: { top: 8 },
-            lineNumbers: "on",
-            renderLineHighlight: "all",
-            bracketPairColorization: { enabled: true },
-            smoothScrolling: true,
-            cursorBlinking: "smooth",
-            cursorSmoothCaretAnimation: "on",
-            formatOnPaste: true,
+            lineNumbers,
+            renderLineHighlight: showLineHighlight ? "all" : "none",
+            bracketPairColorization: { enabled: bracketPairColorization },
+            smoothScrolling,
+            cursorBlinking,
+            cursorStyle,
+            cursorSmoothCaretAnimation: cursorBlinking === "smooth" ? "on" : "off",
+            formatOnPaste,
+            autoClosingBrackets: autoClosingBrackets ? "always" : "never",
+            autoIndent: autoIndent ? "full" : "none",
             suggestOnTriggerCharacters: true,
             quickSuggestions: true,
             folding: true,
@@ -193,9 +215,9 @@ export function CodeEditor() {
             colorDecorators: true,
             overviewRulerBorder: false,
             hideCursorInOverviewRuler: true,
-            renderWhitespace: "none",
+            renderWhitespace,
             guides: {
-              bracketPairs: true,
+              bracketPairs: bracketPairColorization,
               indentation: true,
             },
           }}

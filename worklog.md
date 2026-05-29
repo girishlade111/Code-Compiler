@@ -54,3 +54,46 @@ Stage Summary:
 - Title bar with menus and window controls
 - Bottom panel with Console/Problems tabs
 - All lint passes, compiles successfully
+
+---
+Task ID: 3
+Agent: Main Agent
+Task: Expand settings, add File menu download, enhance Run and Debug
+
+Work Log:
+- Massively expanded Zustand store with 15+ new settings: fontFamily, tabSize, lineNumbers, renderWhitespace, cursorStyle, cursorBlinking, bracketPairColorization, smoothScrolling, autoClosingBrackets, autoIndent, formatOnPaste, fontLigatures, editorTheme, debounceDelay, clearConsoleOnRun, consoleFilter, previewDevice, showLineHighlight
+- Rewrote Sidebar ExtensionsSection with comprehensive settings organized by category:
+  - APPEARANCE: Theme (Dark+/Light+/High Contrast), Font Family (8 options), Font Size, Tab Size
+  - EDITOR: Word Wrap, Minimap, Line Highlight, Font Ligatures, Bracket Pair Color, Auto Closing Brackets, Auto Indent, Format on Paste, Smooth Scrolling
+  - LINE NUMBERS: Display mode (On/Off/Relative/Interval), Whitespace rendering (None/Boundary/Selection/Trailing/All)
+  - CURSOR: Style (6 options), Blinking mode (5 options)
+- Rewrote Sidebar RunSection with new features:
+  - Configurable debounce delay slider (200-2000ms)
+  - Clear Console on Run toggle
+  - Console Filter (All/Errors/Warnings/Info)
+  - Preview Device selector (Responsive/Mobile 375px/Tablet 768px/Desktop 1200px) with icon grid
+  - Line Highlight toggle
+  - Quick Settings section (font size, word wrap, minimap)
+- Rewrote TitleBar with functional dropdown menus:
+  - File menu: New Project, Download Combined HTML, Download Separate Files, Download as Markdown, Copy All to Clipboard, Load templates
+  - Edit menu: Undo/Redo/Find/Replace (placeholder)
+  - View menu: Toggle Sidebar, Toggle Console, Switch Layout, Toggle Minimap, Toggle Word Wrap
+  - Run menu: Run Code (F5), Toggle Auto Run, Clear Console
+  - Help menu: Keyboard Shortcuts, About
+- Updated CodeEditor to wire all new settings to Monaco Editor options
+- Updated PreviewPanel with configurable debounce delay, clear-on-run, device frame sizing
+- Updated ConsolePanel with inline filter buttons (All/Errors/Warnings/Info)
+- Updated StatusBar with device size, tab size, font family, theme indicator, error/warning counts
+- Updated page.tsx with device frame display for preview panel
+- Created reusable UI components: ToggleSwitch, SectionHeader, Divider, SelectOption, SliderOption, ToggleRow
+- Fixed lint errors (duplicate checked prop)
+- All lint passes, compiles successfully, verified working
+
+Stage Summary:
+- Settings panel expanded from 3 options to 20+ configurable editor settings
+- File menu with 5 download/export options and template loading
+- Run and Debug section with debounce control, console filters, and device presets
+- Console panel with inline filter buttons
+- Preview panel with device frame sizing (mobile/tablet/desktop)
+- Status bar shows device, font family, theme, error counts
+- All features verified working via browser testing
