@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useCodeStore, type AIMessage, type FollowUpQuestion, type CodeBlock, type TabType } from "@/store/code-store";
 import {
   Send,
@@ -29,6 +29,11 @@ import {
   Lightbulb,
   Palette,
   Pencil,
+  ArrowUp,
+  Trash2,
+  CornerDownLeft,
+  X,
+  Cpu,
 } from "lucide-react";
 
 // ─── Action Definitions ────────────────────────────────────────────────
@@ -46,7 +51,7 @@ interface ActionDef {
 }
 
 const CODE_ACTIONS: ActionDef[] = [
-  { label: "Explain", action: "explain", icon: Code2, desc: "Understand code logic", needsCode: true, needsInput: false, color: "#73c991" },
+  { label: "Explain", action: "explain", icon: Code2, desc: "Understand code logic & flow", needsCode: true, needsInput: false, color: "#73c991" },
   { label: "Find Bugs", action: "debug", icon: Bug, desc: "Identify issues & errors", needsCode: true, needsInput: false, color: "#f44747" },
   { label: "Fix Code", action: "fix", icon: Wrench, desc: "Auto-fix errors", needsCode: true, needsInput: false, color: "#e06c75" },
   { label: "Improve", action: "improve", icon: Wand2, desc: "Optimize & refactor", needsCode: true, needsInput: false, color: "#c678dd" },
@@ -60,7 +65,7 @@ const GENERATE_ACTIONS: ActionDef[] = [
   { label: "Generate Code", action: "generate", icon: Lightbulb, desc: "Describe what to build", needsCode: false, needsInput: true, inputPlaceholder: "Describe what you want to build...", color: "#73c991" },
   { label: "Add Feature", action: "addFeature", icon: Pencil, desc: "Add to existing code", needsCode: true, needsInput: true, inputPlaceholder: "Describe the feature to add...", color: "#61afef" },
   { label: "UI Snippet", action: "snippet", icon: Layout, desc: "Navbar, modal, card...", needsCode: false, needsInput: true, inputPlaceholder: "e.g. responsive navbar with dropdown", color: "#c678dd" },
-  { label: "Convert Code", action: "convert", icon: Copy, desc: "CSS→Tailwind, HTML→JSX", needsCode: true, needsInput: true, inputPlaceholder: "e.g. Convert CSS to Tailwind", color: "#e5c07b" },
+  { label: "Convert Code", action: "convert", icon: Copy, desc: "CSS to Tailwind, HTML to JSX", needsCode: true, needsInput: true, inputPlaceholder: "e.g. Convert CSS to Tailwind", color: "#e5c07b" },
 ];
 
 const CHECK_ACTIONS: ActionDef[] = [
@@ -74,19 +79,36 @@ const ALL_ACTIONS = [...CODE_ACTIONS, ...GENERATE_ACTIONS, ...CHECK_ACTIONS];
 
 let followUpId = 0;
 
+// ─── Main AI Chat Component ────────────────────────────────────────────
 export function AIChatSection() {
   const { aiMessages, aiLoading, addAIMessage, clearAIMessages, setAiLoading, html, css, javascript, activeTab, setHtml, setCss, setJavascript, setActiveTab } = useCodeStore();
   const [input, setInput] = useState("");
   const [actionMode, setActionMode] = useState<"code" | "generate" | "check">("code");
   const [pendingAction, setPendingAction] = useState<ActionDef | null>(null);
+  const [isTyping, setIsTyping] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
+  // Auto-scroll to bottom
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    if (bottomRef.current) {
+      bottomRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [aiMessages, aiLoading]);
+
+  // Auto-resize textarea
+  const adjustTextareaHeight = useCallback(() => {
+    const textarea = inputRef.current;
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+    }
+  }, []);
+
+  useEffect(() => {
+    adjustTextareaHeight();
+  }, [input, adjustTextareaHeight]);
 
   const getCode = useCallback(() => {
     switch (activeTab) {
@@ -138,6 +160,7 @@ export function AIChatSection() {
     }
 
     setAiLoading(true);
+    setIsTyping(true);
 
     try {
       const code = actionDef?.needsCode ? getCode() : "";
@@ -187,6 +210,7 @@ export function AIChatSection() {
       addAIMessage({ role: "assistant", content: "Error: Could not connect to AI service." });
     } finally {
       setAiLoading(false);
+      setIsTyping(false);
     }
   };
 
@@ -235,192 +259,199 @@ export function AIChatSection() {
     inputRef.current?.focus();
   }, []);
 
-  const lastAssistantMsg = [...aiMessages].reverse().find(m => m.role === "assistant");
+  const lastAssistantMsg = useMemo(() =>
+    [...aiMessages].reverse().find(m => m.role === "assistant"),
+    [aiMessages]
+  );
   const hasFollowUps = lastAssistantMsg?.followUpQuestions && lastAssistantMsg.followUpQuestions.length > 0;
 
   const currentActions = actionMode === "code" ? CODE_ACTIONS : actionMode === "generate" ? GENERATE_ACTIONS : CHECK_ACTIONS;
 
+  const isEmpty = aiMessages.length === 0 && !aiLoading;
+
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between h-9 px-2 shrink-0">
-        <div className="flex items-center gap-1.5">
-          <Sparkles className="size-3.5 text-[#007acc]" />
-          <span className="text-[11px] font-semibold tracking-wider text-[#bbbbbb] uppercase">AI Assistant</span>
+    <div className="flex flex-col h-full bg-[#1a1a2e]">
+      {/* ─── Header ─── */}
+      <div className="flex items-center justify-between h-10 px-3 border-b border-white/[0.06] shrink-0 bg-[#1a1a2e]">
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <div className="size-6 rounded-lg bg-gradient-to-br from-violet-500/20 to-cyan-500/20 flex items-center justify-center">
+              <Sparkles className="size-3.5 text-violet-400" />
+            </div>
+            <div className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-emerald-400 ring-1 ring-[#1a1a2e]" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-[11px] font-semibold text-white/90 leading-none">AI Assistant</span>
+            <span className="text-[9px] text-white/30 leading-tight mt-0.5">Powered by Gemini</span>
+          </div>
         </div>
-        <button
-          onClick={clearAIMessages}
-          className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
-          title="Clear chat"
-        >
-          <RotateCcw className="size-2.5" />
-          Clear
-        </button>
-      </div>
-
-      {/* Action Mode Tabs */}
-      <div className="flex items-center gap-0.5 px-2 pb-1.5 shrink-0">
-        {[
-          { key: "code" as const, label: "Code", icon: Code2 },
-          { key: "generate" as const, label: "Create", icon: Lightbulb },
-          { key: "check" as const, label: "Check", icon: Accessibility },
-        ].map(({ key, label, icon: Icon }) => (
+        <div className="flex items-center gap-0.5">
           <button
-            key={key}
-            onClick={() => setActionMode(key)}
-            className={`flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-sm transition-colors ${
-              actionMode === key
-                ? "bg-[#094771] text-white"
-                : "text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c]"
-            }`}
+            onClick={clearAIMessages}
+            className="flex items-center justify-center size-6 rounded-md text-white/25 hover:text-white/60 hover:bg-white/[0.06] transition-all duration-200"
+            title="Clear chat"
           >
-            <Icon className="size-2.5" />
-            {label}
+            <Trash2 className="size-3" />
           </button>
-        ))}
+        </div>
       </div>
 
-      {/* Quick Actions Grid */}
-      <div className="px-2 pb-2 grid grid-cols-4 gap-0.5 shrink-0">
-        {currentActions.map((actionDef) => {
-          const Icon = actionDef.icon;
-          return (
+      {/* ─── Action Mode Tabs ─── */}
+      <div className="px-3 pt-2 pb-1 shrink-0">
+        <div className="flex items-center gap-0.5 p-0.5 bg-white/[0.04] rounded-lg">
+          {([
+            { key: "code" as const, label: "Analyze", icon: Code2 },
+            { key: "generate" as const, label: "Create", icon: Lightbulb },
+            { key: "check" as const, label: "Validate", icon: Accessibility },
+          ]).map(({ key, label, icon: Icon }) => (
             <button
-              key={actionDef.action + actionDef.label}
-              onClick={() => handleActionClick(actionDef)}
-              disabled={aiLoading}
-              className="flex flex-col items-center gap-0.5 px-1 py-1.5 bg-[#2d2d2d] hover:bg-[#37373d] rounded-sm transition-colors disabled:opacity-50 group"
-              title={actionDef.desc}
+              key={key}
+              onClick={() => setActionMode(key)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-medium rounded-md transition-all duration-200 flex-1 justify-center ${
+                actionMode === key
+                  ? "bg-white/[0.08] text-white/90 shadow-sm"
+                  : "text-white/35 hover:text-white/55"
+              }`}
             >
-              <Icon className="size-3.5 group-hover:scale-110 transition-transform" style={{ color: actionDef.color }} />
-              <span className="text-[9px] text-[#bbbbbb] group-hover:text-white leading-tight text-center">{actionDef.label}</span>
+              <Icon className="size-2.5" />
+              {label}
             </button>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
-      <div className="h-px bg-[#3c3c3c]" />
+      {/* ─── Quick Actions ─── */}
+      <div className="px-3 pb-2 shrink-0">
+        <div className="flex flex-wrap gap-1">
+          {currentActions.map((actionDef) => {
+            const Icon = actionDef.icon;
+            return (
+              <button
+                key={actionDef.action + actionDef.label}
+                onClick={() => handleActionClick(actionDef)}
+                disabled={aiLoading}
+                className="group flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.04] hover:border-white/[0.08] transition-all duration-200 disabled:opacity-40"
+                title={actionDef.desc}
+              >
+                <Icon className="size-3 transition-transform group-hover:scale-110" style={{ color: actionDef.color }} />
+                <span className="text-[10px] text-white/55 group-hover:text-white/80 font-medium">{actionDef.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      {/* Messages */}
+      <div className="h-px bg-white/[0.04] shrink-0" />
+
+      {/* ─── Messages Area ─── */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0"
-        style={{ scrollbarWidth: "thin", scrollbarColor: "#444 transparent" }}
+        className="flex-1 overflow-y-auto min-h-0"
+        style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
       >
-        {aiMessages.length === 0 && !aiLoading && (
-          <div className="text-center py-3">
-            <div className="size-12 rounded-full bg-[#094771]/30 flex items-center justify-center mx-auto mb-3">
-              <Sparkles className="size-5 text-[#007acc]" />
-            </div>
-            <p className="text-[12px] text-[#858585] mb-1 font-medium">AI Coding Assistant</p>
-            <p className="text-[10px] text-[#5a5a5a] leading-4 mb-3">
-              Code actions, generation & quality checks
-            </p>
-            <div className="space-y-1">
-              <p className="text-[9px] uppercase tracking-wider text-[#4a4a4a] font-semibold">Quick start</p>
-              {[
-                "Explain this code",
-                "Fix the bugs",
-                "Add a dark mode toggle",
-                "Make it responsive",
-                "Check accessibility",
-                "Generate a todo app",
-              ].map((q) => (
-                <button
-                  key={q}
-                  onClick={() => { setInput(q); }}
-                  className="block w-full text-[10px] text-[#5a8aaa] hover:text-[#7ab0d0] bg-[#1e1e1e] hover:bg-[#2d2d2d] rounded-sm px-2 py-1 transition-colors"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {isEmpty ? (
+          <EmptyState onSuggestionClick={(q) => setInput(q)} />
+        ) : (
+          <div className="px-3 py-3 space-y-1">
+            {aiMessages.map((msg, idx) => (
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                onFollowUpClick={handleFollowUpClick}
+                onApplyCode={applyCodeBlock}
+                aiLoading={aiLoading}
+                isLast={idx === aiMessages.length - 1}
+              />
+            ))}
 
-        {aiMessages.map((msg, idx) => (
-          <MessageBubble
-            key={msg.id}
-            message={msg}
-            onFollowUpClick={handleFollowUpClick}
-            onApplyCode={applyCodeBlock}
-            aiLoading={aiLoading}
-            isLast={idx === aiMessages.length - 1}
-          />
-        ))}
-
-        {aiLoading && (
-          <div className="flex gap-2">
-            <div className="shrink-0 size-5 rounded-full bg-[#094771] flex items-center justify-center mt-0.5">
-              <Bot className="size-3 text-[#73c991]" />
-            </div>
-            <div className="bg-[#2d2d2d] rounded-lg px-3 py-2">
-              <div className="flex gap-1">
-                <div className="size-1.5 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "0ms" }} />
-                <div className="size-1.5 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "150ms" }} />
-                <div className="size-1.5 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "300ms" }} />
+            {/* Typing indicator */}
+            {aiLoading && (
+              <div className="flex gap-2.5 py-2">
+                <div className="shrink-0 mt-0.5">
+                  <div className="size-6 rounded-lg bg-gradient-to-br from-violet-500/20 to-cyan-500/20 flex items-center justify-center">
+                    <Cpu className="size-3 text-violet-400 animate-pulse" />
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.04]">
+                  <div className="flex gap-1">
+                    <div className="size-1.5 rounded-full bg-violet-400/60 animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <div className="size-1.5 rounded-full bg-cyan-400/60 animate-bounce" style={{ animationDelay: "120ms" }} />
+                    <div className="size-1.5 rounded-full bg-emerald-400/60 animate-bounce" style={{ animationDelay: "240ms" }} />
+                  </div>
+                  <span className="text-[10px] text-white/30 ml-1">Thinking...</span>
+                </div>
               </div>
-            </div>
+            )}
+
+            <div ref={bottomRef} />
           </div>
         )}
       </div>
 
-      {/* Follow-up Quick Suggestions */}
+      {/* ─── Follow-up Quick Suggestions ─── */}
       {hasFollowUps && !aiLoading && lastAssistantMsg && (
-        <div className="px-2 py-1.5 border-t border-[#2d2d2d] shrink-0">
-          <div className="flex items-center gap-1 mb-1">
-            <Zap className="size-2.5 text-[#cca700]" />
-            <span className="text-[9px] font-semibold text-[#cca700] uppercase tracking-wider">Follow-up</span>
+        <div className="px-3 py-2 border-t border-white/[0.04] shrink-0">
+          <div className="flex items-center gap-1.5 mb-1.5">
+            <Zap className="size-2.5 text-amber-400/70" />
+            <span className="text-[9px] font-semibold text-amber-400/70 uppercase tracking-wider">Suggested</span>
           </div>
-          <div className="space-y-0.5">
+          <div className="flex flex-wrap gap-1">
             {lastAssistantMsg.followUpQuestions!.map((fq) => (
               <button
                 key={fq.id}
                 onClick={() => handleFollowUpClick(fq.question)}
                 disabled={aiLoading}
-                className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744] hover:bg-[#1e3a5f] border border-[#094771]/40 hover:border-[#007acc]/60 rounded-sm transition-colors group disabled:opacity-50"
+                className="flex items-center gap-1 text-left px-2 py-1 bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] hover:border-violet-500/30 rounded-lg transition-all duration-200 group disabled:opacity-40"
               >
-                <ChevronRight className="size-2.5 text-[#007acc] shrink-0 group-hover:text-[#4db8ff]" />
-                <span className="text-[10px] text-[#8cc4e8] group-hover:text-white leading-3">{fq.question}</span>
+                <ChevronRight className="size-2.5 text-violet-400/60 group-hover:text-violet-400 shrink-0 transition-colors" />
+                <span className="text-[10px] text-white/50 group-hover:text-white/80 leading-3 transition-colors">{fq.question}</span>
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {/* Input */}
-      <div className="px-2 py-2 border-t border-[#3c3c3c] shrink-0">
+      {/* ─── Input Area ─── */}
+      <div className="px-3 py-2 border-t border-white/[0.06] shrink-0 bg-[#1a1a2e]">
         {pendingAction && (
-          <div className="flex items-center gap-1 mb-1 px-1">
+          <div className="flex items-center gap-1.5 mb-1.5 px-1">
             <pendingAction.icon className="size-2.5" style={{ color: pendingAction.color }} />
-            <span className="text-[9px] font-medium" style={{ color: pendingAction.color }}>{pendingAction.label}</span>
+            <span className="text-[10px] font-medium" style={{ color: pendingAction.color }}>{pendingAction.label}</span>
             <button
               onClick={() => setPendingAction(null)}
-              className="ml-auto text-[9px] text-[#858585] hover:text-white"
-            >✕</button>
+              className="ml-auto flex items-center justify-center size-4 rounded text-white/30 hover:text-white/60 hover:bg-white/[0.06] transition-colors"
+            >
+              <X className="size-2.5" />
+            </button>
           </div>
         )}
-        <div className="flex items-center gap-1">
-          <input
-            ref={inputRef}
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              aiLoading ? "AI is thinking..." :
-              pendingAction ? pendingAction.inputPlaceholder || "Describe what you need..." :
-              "Ask anything or describe code to generate..."
-            }
-            disabled={aiLoading}
-            className="flex-1 bg-[#3c3c3c] text-[12px] text-[#cccccc] placeholder-[#858585] rounded-sm px-2 py-1.5 outline-none border border-[#3c3c3c] focus:border-[#007acc] transition-colors disabled:opacity-50"
-          />
+        <div className="relative flex items-end gap-1.5">
+          <div className="flex-1 relative">
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                aiLoading ? "AI is thinking..." :
+                pendingAction ? pendingAction.inputPlaceholder || "Describe what you need..." :
+                "Ask anything about your code..."
+              }
+              disabled={aiLoading}
+              rows={1}
+              className="w-full bg-white/[0.04] text-[12px] text-white/85 placeholder-white/20 rounded-xl px-3 py-2 pr-8 outline-none border border-white/[0.06] focus:border-violet-500/40 focus:bg-white/[0.06] transition-all duration-200 resize-none disabled:opacity-40 leading-4"
+              style={{ maxHeight: "120px" }}
+            />
+            <div className="absolute right-2 bottom-1.5 flex items-center gap-0.5 text-white/15">
+              <CornerDownLeft className="size-2.5" />
+            </div>
+          </div>
           <button
             onClick={handleSend}
             disabled={aiLoading || !input.trim()}
-            className="flex items-center justify-center size-7 bg-[#007acc] hover:bg-[#1f8ad2] text-white rounded-sm transition-colors disabled:opacity-50"
+            className="flex items-center justify-center size-8 rounded-xl bg-gradient-to-br from-violet-500/80 to-cyan-500/80 hover:from-violet-500 hover:to-cyan-500 text-white transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed shadow-lg shadow-violet-500/10"
           >
-            <Send className="size-3" />
+            <ArrowUp className="size-3.5" strokeWidth={2.5} />
           </button>
         </div>
       </div>
@@ -428,7 +459,48 @@ export function AIChatSection() {
   );
 }
 
-// ─── Message Bubble Component ────────────────────────────────────────
+// ─── Empty State Component ──────────────────────────────────────────────
+function EmptyState({ onSuggestionClick }: { onSuggestionClick: (q: string) => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-full px-6 py-8">
+      <div className="relative mb-4">
+        <div className="size-14 rounded-2xl bg-gradient-to-br from-violet-500/15 to-cyan-500/15 flex items-center justify-center border border-white/[0.06]">
+          <Sparkles className="size-6 text-violet-400/80" />
+        </div>
+        <div className="absolute -bottom-1 -right-1 size-4 rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 flex items-center justify-center">
+          <Cpu className="size-2 text-white" />
+        </div>
+      </div>
+
+      <h3 className="text-[13px] font-semibold text-white/80 mb-1">How can I help?</h3>
+      <p className="text-[10px] text-white/30 text-center mb-5 leading-4">
+        I can explain, debug, review, generate,<br />and improve your code
+      </p>
+
+      <div className="w-full space-y-1">
+        {[
+          { icon: Code2, text: "Explain this code", color: "#73c991" },
+          { icon: Bug, text: "Find the bugs", color: "#f44747" },
+          { icon: Wand2, text: "Add a dark mode toggle", color: "#c678dd" },
+          { icon: Smartphone, text: "Make it responsive", color: "#e06c75" },
+          { icon: Accessibility, text: "Check accessibility", color: "#56b6c2" },
+          { icon: Lightbulb, text: "Generate a todo app", color: "#e5c07b" },
+        ].map(({ icon: Icon, text, color }) => (
+          <button
+            key={text}
+            onClick={() => onSuggestionClick(text)}
+            className="flex items-center gap-2.5 w-full px-3 py-1.5 rounded-lg bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.03] hover:border-white/[0.08] transition-all duration-200 group"
+          >
+            <Icon className="size-3 shrink-0 transition-transform group-hover:scale-110" style={{ color }} />
+            <span className="text-[11px] text-white/40 group-hover:text-white/75 transition-colors">{text}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Message Bubble Component ────────────────────────────────────────────
 function MessageBubble({
   message,
   onFollowUpClick,
@@ -446,6 +518,7 @@ function MessageBubble({
   const [showFollowUps, setShowFollowUps] = useState(false);
   const [appliedBlocks, setAppliedBlocks] = useState<Set<string>>(new Set());
   const [copiedBlock, setCopiedBlock] = useState<string | null>(null);
+  const [copiedMessage, setCopiedMessage] = useState(false);
   const hasFollowUps = message.followUpQuestions && message.followUpQuestions.length > 0;
   const hasCodeBlocks = message.codeBlocks && message.codeBlocks.length > 0;
 
@@ -456,7 +529,7 @@ function MessageBubble({
 
   const getActionColor = (action?: string) => {
     const found = ALL_ACTIONS.find(a => a.action === action);
-    return found?.color || "#007acc";
+    return found?.color || "#8b5cf6";
   };
 
   const handleApply = (block: CodeBlock) => {
@@ -470,48 +543,92 @@ function MessageBubble({
     setTimeout(() => setCopiedBlock(null), 2000);
   };
 
-  return (
-    <div className={`group ${message.isFollowUp ? "ml-4" : ""}`}>
-      {message.isFollowUp && (
-        <div className="flex items-center gap-1 ml-2 mb-1">
-          <div className="w-3 h-px bg-[#007acc]/40" />
-          <MessageCircle className="size-2 text-[#007acc]/60" />
-          <span className="text-[9px] text-[#007acc]/60 font-medium">follow-up</span>
-        </div>
-      )}
+  const handleCopyMessage = async () => {
+    await navigator.clipboard.writeText(message.content);
+    setCopiedMessage(true);
+    setTimeout(() => setCopiedMessage(false), 2000);
+  };
 
-      <div className={`flex gap-2 ${isUser ? "justify-end" : ""}`}>
-        {message.role === "assistant" && (
-          <div className="shrink-0 size-5 rounded-full bg-[#094771] flex items-center justify-center mt-0.5">
-            <Bot className="size-3 text-[#73c991]" />
+  const timeStr = useMemo(() => {
+    const d = new Date(message.timestamp);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }, [message.timestamp]);
+
+  if (isUser) {
+    return (
+      <div className={`group py-1.5 ${message.isFollowUp ? "ml-6" : ""}`}>
+        {message.isFollowUp && (
+          <div className="flex items-center gap-1 ml-1 mb-1">
+            <div className="w-4 h-px bg-violet-500/30" />
+            <MessageCircle className="size-2 text-violet-400/50" />
+            <span className="text-[9px] text-violet-400/50 font-medium">follow-up</span>
           </div>
         )}
-        <div className={`max-w-[88%] ${isUser ? "" : "flex flex-col"}`}>
-          {/* Action badge */}
-          {isUser && getActionLabel(message.action) && (
-            <div className="flex items-center justify-end mb-0.5">
-              <span className="text-[9px] px-1.5 py-0.5 rounded-sm font-medium" style={{ background: `${getActionColor(message.action)}20`, color: getActionColor(message.action) }}>
-                {getActionLabel(message.action)}
-              </span>
+        <div className="flex gap-2 items-start">
+          <div className="shrink-0 mt-0.5">
+            <div className="size-6 rounded-lg bg-white/[0.08] flex items-center justify-center border border-white/[0.06]">
+              <User className="size-3 text-white/50" />
             </div>
-          )}
+          </div>
+          <div className="flex-1 min-w-0">
+            {/* Action badge */}
+            {getActionLabel(message.action) && (
+              <div className="flex items-center gap-1.5 mb-1">
+                <span
+                  className="text-[9px] px-1.5 py-0.5 rounded-md font-semibold"
+                  style={{
+                    background: `${getActionColor(message.action)}15`,
+                    color: getActionColor(message.action),
+                    border: `1px solid ${getActionColor(message.action)}20`,
+                  }}
+                >
+                  {getActionLabel(message.action)}
+                </span>
+                <span className="text-[9px] text-white/20">{timeStr}</span>
+              </div>
+            )}
+            <div className="text-[12px] text-white/75 leading-[1.5] break-words">
+              {message.content}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-          <div
-            className={`rounded-lg px-2.5 py-1.5 text-[12px] leading-4 overflow-hidden ${
-              isUser
-                ? "bg-[#094771] text-[#e0e0e0]"
-                : "bg-[#2d2d2d] text-[#cccccc]"
-            }`}
-          >
+  // Assistant message
+  return (
+    <div className="group py-1.5">
+      <div className="flex gap-2 items-start">
+        <div className="shrink-0 mt-0.5">
+          <div className="size-6 rounded-lg bg-gradient-to-br from-violet-500/20 to-cyan-500/20 flex items-center justify-center border border-violet-500/10">
+            <Sparkles className="size-3 text-violet-400" />
+          </div>
+        </div>
+        <div className="flex-1 min-w-0">
+          {/* Header with time & copy */}
+          <div className="flex items-center gap-2 mb-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+            <span className="text-[9px] text-white/20">{timeStr}</span>
+            <button
+              onClick={handleCopyMessage}
+              className="flex items-center gap-0.5 text-[9px] text-white/20 hover:text-white/50 transition-colors"
+            >
+              {copiedMessage ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
+              {copiedMessage ? "Copied" : "Copy"}
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="text-[12px] text-white/75 leading-[1.6] break-words ai-message-content">
             <div
-              className="whitespace-pre-wrap break-words [&_pre]:bg-[#1e1e1e] [&_pre]:rounded [&_pre]:p-2 [&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:relative [&_code]:text-[11px] [&_code]:font-mono [&_p]:mb-1 [&_h1]:text-[13px] [&_h1]:font-bold [&_h2]:text-[12px] [&_h2]:font-bold [&_h3]:text-[12px] [&_h3]:font-semibold [&_ul]:pl-3 [&_ol]:pl-3 [&_li]:mb-0.5 [&_strong]:text-white [&_a]:text-[#3794ff]"
+              className="[&_pre]:my-2 [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-white/[0.06] [&_pre]:bg-[#0d1117] [&_pre]:overflow-x-auto [&_code]:text-[11px] [&_code]:font-mono [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_h1]:text-[14px] [&_h1]:font-bold [&_h1]:text-white/90 [&_h1]:mb-2 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-white/85 [&_h2]:mb-1.5 [&_h3]:text-[12px] [&_h3]:font-semibold [&_h3]:text-white/80 [&_h3]:mb-1 [&_ul]:pl-4 [&_ol]:pl-4 [&_li]:mb-0.5 [&_li]:text-white/65 [&_strong]:text-white/90 [&_strong]:font-semibold [&_a]:text-violet-400 [&_a]:underline [&_a]:underline-offset-2"
               dangerouslySetInnerHTML={{ __html: formatMarkdown(message.content) }}
             />
           </div>
 
-          {/* Apply-to-editor buttons for code blocks */}
-          {hasCodeBlocks && !isUser && (
-            <div className="mt-1 space-y-1">
+          {/* Code blocks with apply/copy actions */}
+          {hasCodeBlocks && (
+            <div className="mt-2 space-y-2">
               {message.codeBlocks!.filter(b => b.targetTab).map((block, idx) => {
                 const blockId = `${message.id}-${idx}`;
                 const isApplied = appliedBlocks.has(block.code);
@@ -519,27 +636,41 @@ function MessageBubble({
                 const tabLabel = block.targetTab === "html" ? "HTML" : block.targetTab === "css" ? "CSS" : "JS";
 
                 return (
-                  <div key={blockId} className="flex items-center gap-1">
-                    <span className="text-[9px] px-1 py-0.5 bg-[#3c3c3c] rounded-sm text-[#858585] font-mono">{langLabel}</span>
-                    <button
-                      onClick={() => handleApply(block)}
-                      disabled={aiLoading || isApplied}
-                      className={`flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded-sm transition-colors disabled:opacity-50 ${
-                        isApplied
-                          ? "bg-[#388a34]/30 text-[#73c991]"
-                          : "bg-[#094771] text-[#73c991] hover:bg-[#0e5a94]"
-                      }`}
-                    >
-                      <ArrowDownToLine className="size-2.5" />
-                      {isApplied ? `Applied to ${tabLabel}` : `Apply to ${tabLabel}`}
-                    </button>
-                    <button
-                      onClick={() => handleCopy(block.code, blockId)}
-                      className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] bg-[#3c3c3c] hover:bg-[#505050] text-[#858585] hover:text-[#cccccc] rounded-sm transition-colors"
-                    >
-                      {copiedBlock === blockId ? <Check className="size-2.5 text-[#73c991]" /> : <Copy className="size-2.5" />}
-                      {copiedBlock === blockId ? "Copied" : "Copy"}
-                    </button>
+                  <div key={blockId} className="rounded-lg border border-white/[0.06] bg-[#0d1117] overflow-hidden">
+                    {/* Code block header */}
+                    <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.04]">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/[0.06] text-white/40 font-mono font-semibold">{langLabel}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleCopy(block.code, blockId)}
+                          className="flex items-center gap-1 px-1.5 py-0.5 text-[9px] rounded-md bg-white/[0.04] hover:bg-white/[0.08] text-white/35 hover:text-white/65 transition-all duration-200"
+                        >
+                          {copiedBlock === blockId ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
+                          {copiedBlock === blockId ? "Copied!" : "Copy"}
+                        </button>
+                        <button
+                          onClick={() => handleApply(block)}
+                          disabled={aiLoading || isApplied}
+                          className={`flex items-center gap-1 px-1.5 py-0.5 text-[9px] rounded-md transition-all duration-200 ${
+                            isApplied
+                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/20"
+                              : "bg-violet-500/15 hover:bg-violet-500/25 text-violet-400 border border-violet-500/20 hover:border-violet-500/30"
+                          } disabled:opacity-40`}
+                        >
+                          <ArrowDownToLine className="size-2.5" />
+                          {isApplied ? `Applied to ${tabLabel}` : `Apply to ${tabLabel}`}
+                        </button>
+                      </div>
+                    </div>
+                    {/* Code preview (collapsed, 4 lines max) */}
+                    <div className="px-3 py-2 max-h-20 overflow-hidden relative">
+                      <pre className="text-[10px] font-mono text-white/50 leading-4 whitespace-pre-wrap break-all">{block.code.slice(0, 300)}{block.code.length > 300 ? "..." : ""}</pre>
+                      {block.code.length > 300 && (
+                        <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-[#0d1117] to-transparent" />
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -547,29 +678,29 @@ function MessageBubble({
           )}
 
           {/* Inline follow-up questions */}
-          {hasFollowUps && !isUser && (
-            <div className="mt-1">
+          {hasFollowUps && (
+            <div className="mt-2.5">
               <button
                 onClick={() => setShowFollowUps(!showFollowUps)}
-                className="flex items-center gap-1 text-[9px] text-[#007acc] hover:text-[#4db8ff] transition-colors"
+                className="flex items-center gap-1 text-[10px] text-violet-400/60 hover:text-violet-400 transition-colors duration-200"
               >
-                <ChevronRight className={`size-2.5 transition-transform ${showFollowUps ? "rotate-90" : ""}`} />
+                <ChevronRight className={`size-2.5 transition-transform duration-200 ${showFollowUps ? "rotate-90" : ""}`} />
                 <span className="font-medium">
-                  {showFollowUps ? "Hide" : "Show"} follow-up ({message.followUpQuestions!.length})
+                  {showFollowUps ? "Hide" : "Show"} suggestions ({message.followUpQuestions!.length})
                 </span>
               </button>
 
               {showFollowUps && (
-                <div className="mt-1 space-y-0.5">
+                <div className="mt-1.5 space-y-0.5">
                   {message.followUpQuestions!.map((fq) => (
                     <button
                       key={fq.id}
                       onClick={() => onFollowUpClick(fq.question)}
                       disabled={aiLoading}
-                      className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744]/50 hover:bg-[#1e3a5f] border border-[#094771]/20 hover:border-[#007acc]/40 rounded-sm transition-colors disabled:opacity-50"
+                      className="flex items-center gap-1.5 w-full text-left px-2.5 py-1 bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.04] hover:border-violet-500/20 rounded-lg transition-all duration-200 group disabled:opacity-40"
                     >
-                      <ChevronRight className="size-2 text-[#007acc] shrink-0" />
-                      <span className="text-[10px] text-[#8cc4e8] hover:text-white leading-3">{fq.question}</span>
+                      <ChevronRight className="size-2.5 text-violet-400/50 group-hover:text-violet-400 shrink-0 transition-colors" />
+                      <span className="text-[10px] text-white/45 group-hover:text-white/80 leading-3 transition-colors">{fq.question}</span>
                     </button>
                   ))}
                 </div>
@@ -577,23 +708,21 @@ function MessageBubble({
             </div>
           )}
         </div>
-        {isUser && (
-          <div className="shrink-0 size-5 rounded-full bg-[#3c3c3c] flex items-center justify-center mt-0.5">
-            <User className="size-3 text-[#858585]" />
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-// Simple markdown to HTML converter
+// ─── Markdown to HTML Converter ──────────────────────────────────────────
 function formatMarkdown(text: string): string {
   return text
-    // Code blocks with language
-    .replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre><code class="language-$1">$2</code></pre>')
+    // Code blocks with language - wrap in custom structure
+    .replace(/```(\w+)?\n([\s\S]*?)```/g, (_match, lang, code) => {
+      const language = lang || "text";
+      return `<pre><code class="language-${language}">${escapeHtml(code.trim())}</code></pre>`;
+    })
     // Inline code
-    .replace(/`([^`]+)`/g, '<code class="bg-[#1e1e1e] px-1 rounded text-[#ce9178]">$1</code>')
+    .replace(/`([^`]+)`/g, '<code class="bg-white/[0.06] px-1.5 py-0.5 rounded text-[11px] text-violet-300/80 font-mono">$1</code>')
     // Bold
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     // Italic
@@ -608,4 +737,12 @@ function formatMarkdown(text: string): string {
     .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
     // Line breaks
     .replace(/\n/g, '<br/>');
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
