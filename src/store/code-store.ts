@@ -1,6 +1,8 @@
 import { create } from "zustand";
 
 export type TabType = "html" | "css" | "javascript";
+export type ActivityType = "explorer" | "search" | "run" | "extensions";
+export type BottomPanelTab = "console" | "problems";
 export type LayoutDirection = "horizontal" | "vertical";
 
 export interface ConsoleEntry {
@@ -10,40 +12,59 @@ export interface ConsoleEntry {
   timestamp: number;
 }
 
-export interface CodeState {
-  html: string;
-  css: string;
-  javascript: string;
-  activeTab: TabType;
-  autoRun: boolean;
-  layoutDirection: LayoutDirection;
-  showConsole: boolean;
-  consoleEntries: ConsoleEntry[];
-  isRunning: boolean;
-  fontSize: number;
-  wordWrap: boolean;
-
-  // Actions
-  setHtml: (code: string) => void;
-  setCss: (code: string) => void;
-  setJavascript: (code: string) => void;
-  setActiveTab: (tab: TabType) => void;
-  setAutoRun: (autoRun: boolean) => void;
-  setLayoutDirection: (direction: LayoutDirection) => void;
-  setShowConsole: (show: boolean) => void;
-  addConsoleEntry: (entry: Omit<ConsoleEntry, "id" | "timestamp">) => void;
-  clearConsole: () => void;
-  setIsRunning: (running: boolean) => void;
-  setFontSize: (size: number) => void;
-  setWordWrap: (wrap: boolean) => void;
-  loadTemplate: (template: CodeTemplate) => void;
-}
-
 export interface CodeTemplate {
   name: string;
   html: string;
   css: string;
   javascript: string;
+}
+
+export interface CodeState {
+  // Code
+  html: string;
+  css: string;
+  javascript: string;
+  activeTab: TabType;
+  
+  // VS Code UI state
+  sidebarOpen: boolean;
+  activeActivity: ActivityType;
+  bottomPanelOpen: boolean;
+  bottomPanelTab: BottomPanelTab;
+  layoutDirection: LayoutDirection;
+  
+  // Settings
+  autoRun: boolean;
+  fontSize: number;
+  wordWrap: boolean;
+  minimap: boolean;
+  consoleEntries: ConsoleEntry[];
+  isRunning: boolean;
+
+  // Actions - Code
+  setHtml: (code: string) => void;
+  setCss: (code: string) => void;
+  setJavascript: (code: string) => void;
+  setActiveTab: (tab: TabType) => void;
+  
+  // Actions - UI
+  setSidebarOpen: (open: boolean) => void;
+  toggleSidebar: () => void;
+  setActiveActivity: (activity: ActivityType) => void;
+  setBottomPanelOpen: (open: boolean) => void;
+  toggleBottomPanel: () => void;
+  setBottomPanelTab: (tab: BottomPanelTab) => void;
+  setLayoutDirection: (direction: LayoutDirection) => void;
+  
+  // Actions - Settings
+  setAutoRun: (autoRun: boolean) => void;
+  setFontSize: (size: number) => void;
+  setWordWrap: (wrap: boolean) => void;
+  setMinimap: (enabled: boolean) => void;
+  addConsoleEntry: (entry: Omit<ConsoleEntry, "id" | "timestamp">) => void;
+  clearConsole: () => void;
+  setIsRunning: (running: boolean) => void;
+  loadTemplate: (template: CodeTemplate) => void;
 }
 
 let entryId = 0;
@@ -134,21 +155,44 @@ console.log('JavaScript loaded successfully!');
 console.info('Edit the code and see live changes');`,
 
   activeTab: "html",
-  autoRun: true,
+
+  // VS Code UI state
+  sidebarOpen: true,
+  activeActivity: "explorer",
+  bottomPanelOpen: true,
+  bottomPanelTab: "console",
   layoutDirection: "horizontal",
-  showConsole: true,
-  consoleEntries: [],
-  isRunning: false,
+
+  // Settings
+  autoRun: true,
   fontSize: 14,
   wordWrap: true,
+  minimap: true,
+  consoleEntries: [],
+  isRunning: false,
 
+  // Actions
   setHtml: (code) => set({ html: code }),
   setCss: (code) => set({ css: code }),
   setJavascript: (code) => set({ javascript: code }),
   setActiveTab: (tab) => set({ activeTab: tab }),
-  setAutoRun: (autoRun) => set({ autoRun }),
+
+  setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+  setActiveActivity: (activity) =>
+    set((s) => ({
+      activeActivity: activity,
+      sidebarOpen: s.activeActivity === activity ? !s.sidebarOpen : true,
+    })),
+  setBottomPanelOpen: (open) => set({ bottomPanelOpen: open }),
+  toggleBottomPanel: () => set((s) => ({ bottomPanelOpen: !s.bottomPanelOpen })),
+  setBottomPanelTab: (tab) => set({ bottomPanelTab: tab, bottomPanelOpen: true }),
   setLayoutDirection: (direction) => set({ layoutDirection: direction }),
-  setShowConsole: (show) => set({ showConsole: show }),
+
+  setAutoRun: (autoRun) => set({ autoRun }),
+  setFontSize: (size) => set({ fontSize: size }),
+  setWordWrap: (wrap) => set({ wordWrap: wrap }),
+  setMinimap: (enabled) => set({ minimap: enabled }),
   addConsoleEntry: (entry) =>
     set((state) => ({
       consoleEntries: [
@@ -158,8 +202,6 @@ console.info('Edit the code and see live changes');`,
     })),
   clearConsole: () => set({ consoleEntries: [] }),
   setIsRunning: (running) => set({ isRunning: running }),
-  setFontSize: (size) => set({ fontSize: size }),
-  setWordWrap: (wrap) => set({ wordWrap: wrap }),
   loadTemplate: (template) =>
     set({
       html: template.html,

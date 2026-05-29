@@ -6,10 +6,13 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import { ActivityBar } from "@/components/activity-bar";
+import { Sidebar } from "@/components/sidebar";
 import { CodeEditor } from "@/components/code-editor";
 import { PreviewPanel } from "@/components/preview-panel";
 import { ConsolePanel } from "@/components/console-panel";
-import { Toolbar } from "@/components/toolbar";
+import { StatusBar } from "@/components/status-bar";
+import { TitleBar } from "@/components/title-bar";
 import { useCodeStore } from "@/store/code-store";
 
 const emptySubscribe = () => () => {};
@@ -23,7 +26,7 @@ function useHasMounted() {
 }
 
 export default function Home() {
-  const { layoutDirection, showConsole, autoRun } = useCodeStore();
+  const { layoutDirection, bottomPanelOpen } = useCodeStore();
   const mounted = useHasMounted();
 
   // Listen for manual run events
@@ -38,59 +41,45 @@ export default function Home() {
 
   if (!mounted) {
     return (
-      <div className="flex items-center justify-center h-screen bg-background">
+      <div className="flex items-center justify-center h-screen bg-[#1e1e1e]">
         <div className="flex items-center gap-3">
-          <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full" />
-          <span className="text-muted-foreground">Loading Code Playground...</span>
+          <div className="animate-spin h-5 w-5 border-2 border-[#007acc] border-t-transparent rounded-full" />
+          <span className="text-[#858585]">Loading Code Playground...</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-screen bg-background overflow-hidden">
-      {/* Toolbar */}
-      <Toolbar />
+    <div className="flex flex-col h-screen bg-[#1e1e1e] overflow-hidden">
+      {/* Title Bar */}
+      <TitleBar />
 
-      {/* Main Content */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      {/* Main Layout: Activity Bar | Sidebar | Editor+Preview */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* Activity Bar */}
+        <ActivityBar />
+
+        {/* Sidebar */}
+        <Sidebar />
+
+        {/* Editor + Preview + Console Area */}
         <ResizablePanelGroup
           direction={layoutDirection}
-          className="h-full"
+          className="flex-1 min-w-0"
         >
-          {/* Editor Panel */}
-          <ResizablePanel defaultSize={50} minSize={25}>
-            <CodeEditor />
-          </ResizablePanel>
-
-          <ResizableHandle withHandle />
-
-          {/* Preview + Console Panel */}
+          {/* Editor Group (with console at bottom) */}
           <ResizablePanel defaultSize={50} minSize={25}>
             <ResizablePanelGroup direction="vertical" className="h-full">
-              {/* Preview */}
-              <ResizablePanel defaultSize={showConsole ? 70 : 100} minSize={30}>
-                <div className="flex items-center px-3 py-1.5 border-b border-border bg-muted/30 shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex gap-1">
-                      <div className="size-2.5 rounded-full bg-red-500/70" />
-                      <div className="size-2.5 rounded-full bg-yellow-500/70" />
-                      <div className="size-2.5 rounded-full bg-green-500/70" />
-                    </div>
-                    <span className="text-xs text-muted-foreground ml-2">
-                      Preview
-                    </span>
-                  </div>
-                </div>
-                <div className="flex-1 min-h-0">
-                  <PreviewPanelWithRefresh />
-                </div>
+              {/* Editor */}
+              <ResizablePanel defaultSize={bottomPanelOpen ? 70 : 100} minSize={30}>
+                <CodeEditor />
               </ResizablePanel>
 
-              {/* Console */}
-              {showConsole && (
+              {/* Bottom Panel (Console) */}
+              {bottomPanelOpen && (
                 <>
-                  <ResizableHandle withHandle />
+                  <ResizableHandle className="bg-[#252526] data-[panel-group-direction=vertical]:h-[2px] data-[panel-group-direction=vertical]:after:h-2 data-[panel-group-direction=vertical]:after:w-8 data-[panel-group-direction=vertical]:after:bg-[#4f4f4f] data-[panel-group-direction=vertical]:after:rounded-full data-[panel-group-direction=vertical]:after:-translate-y-1/2" />
                   <ResizablePanel defaultSize={30} minSize={15} maxSize={60}>
                     <ConsolePanel />
                   </ResizablePanel>
@@ -98,24 +87,47 @@ export default function Home() {
               )}
             </ResizablePanelGroup>
           </ResizablePanel>
+
+          <ResizableHandle className="bg-[#252526] data-[panel-group-direction=horizontal]:w-[2px] data-[panel-group-direction=horizontal]:after:w-2 data-[panel-group-direction=horizontal]:after:h-8 data-[panel-group-direction=horizontal]:after:bg-[#4f4f4f] data-[panel-group-direction=horizontal]:after:rounded-full data-[panel-group-direction=horizontal]:after:-translate-x-1/2" />
+
+          {/* Preview Panel */}
+          <ResizablePanel defaultSize={50} minSize={25}>
+            <div className="flex flex-col h-full bg-[#1e1e1e]">
+              {/* Preview Tab Header */}
+              <div className="flex items-center h-[35px] bg-[#252526] border-b border-[#1e1e1e] shrink-0">
+                <div className="flex items-center h-full px-3 border-t-[2px] border-t-[#007acc] bg-[#1e1e1e] text-white text-[13px]">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" className="mr-1.5 text-[#007acc]">
+                    <path d="M6.4 8L3 11.4 1.6 10l4-4 4 4L8.2 11.4 6.4 8zm3.2 0L6.4 4.6 5 6l4 4 4-4L11.8 4.6 9.6 8z" />
+                  </svg>
+                  Preview
+                </div>
+                <div className="flex-1" />
+                {/* URL bar */}
+                <div className="flex items-center mr-2 bg-[#3c3c3c] rounded-sm px-2 py-0.5 text-[11px] text-[#858585] font-mono">
+                  localhost:3000
+                </div>
+              </div>
+
+              {/* Browser chrome dots */}
+              <div className="flex items-center h-[22px] px-3 bg-[#1e1e1e] border-b border-[#2d2d2d] shrink-0">
+                <div className="flex gap-1.5">
+                  <div className="size-2 rounded-full bg-[#f44747] opacity-70" />
+                  <div className="size-2 rounded-full bg-[#cca700] opacity-70" />
+                  <div className="size-2 rounded-full bg-[#73c991] opacity-70" />
+                </div>
+              </div>
+
+              {/* Preview iframe */}
+              <div className="flex-1 min-h-0">
+                <PreviewPanelWithRefresh />
+              </div>
+            </div>
+          </ResizablePanel>
         </ResizablePanelGroup>
       </div>
 
-      {/* Footer */}
-      <footer className="flex items-center justify-between px-3 py-1 border-t border-border bg-muted/20 text-[11px] text-muted-foreground shrink-0">
-        <div className="flex items-center gap-3">
-          <span>HTML • CSS • JavaScript</span>
-          <span>•</span>
-          <span>Monaco Editor</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1">
-            <span className="size-1.5 rounded-full bg-emerald-500" />
-            {autoRun ? "Auto-run ON" : "Manual run"}
-          </span>
-          <span>Code Playground v1.0</span>
-        </div>
-      </footer>
+      {/* Status Bar */}
+      <StatusBar />
     </div>
   );
 }

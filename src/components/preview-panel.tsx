@@ -8,7 +8,6 @@ export function PreviewPanel() {
     useCodeStore();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [iframeKey, setIframeKey] = useState(0);
 
   const buildDocument = useCallback(() => {
     return `<!DOCTYPE html>
@@ -84,7 +83,6 @@ export function PreviewPanel() {
     clearConsole();
     setIsRunning(true);
 
-    // Use srcdoc approach - update key to force reload
     if (iframeRef.current) {
       const doc = buildDocument();
       iframeRef.current.srcdoc = doc;
@@ -127,7 +125,7 @@ export function PreviewPanel() {
     return () => window.removeEventListener("message", handleMessage);
   }, [addConsoleEntry]);
 
-  // Initial run on mount only
+  // Initial run on mount
   useEffect(() => {
     const doc = buildDocument();
     if (iframeRef.current) {
@@ -139,7 +137,6 @@ export function PreviewPanel() {
     <div className="flex flex-col h-full">
       <iframe
         ref={iframeRef}
-        key={iframeKey}
         sandbox="allow-scripts allow-modals allow-same-origin"
         className="flex-1 w-full bg-white border-0"
         title="Preview"
