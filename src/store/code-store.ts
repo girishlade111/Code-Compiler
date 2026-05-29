@@ -36,6 +36,12 @@ export interface FollowUpQuestion {
   question: string;
 }
 
+export interface CodeBlock {
+  language: string;
+  code: string;
+  targetTab?: TabType;
+}
+
 export interface AIMessage {
   id: string;
   role: "user" | "assistant";
@@ -44,6 +50,7 @@ export interface AIMessage {
   action?: string;
   followUpQuestions?: FollowUpQuestion[];
   isFollowUp?: boolean;
+  codeBlocks?: CodeBlock[];
 }
 
 export interface CodeTemplate {
