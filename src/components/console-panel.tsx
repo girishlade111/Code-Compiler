@@ -9,6 +9,7 @@ import {
   X,
   Filter,
   Maximize2,
+  Minimize2,
   FileCode2,
   FileType,
   FileJson,
@@ -221,7 +222,7 @@ export function ConsolePanel() {
             className="flex items-center justify-center size-6 text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
             title={isMaximized ? "Restore" : "Maximize"}
           >
-            <Maximize2 className="size-3" />
+            {isMaximized ? <Minimize2 className="size-3" /> : <Maximize2 className="size-3" />}
           </button>
           <button
             onClick={() => setBottomPanelOpen(false)}
