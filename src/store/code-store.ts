@@ -12,6 +12,7 @@ export type EditorTheme = "vs-dark" | "vs" | "hc-black";
 export type ConsoleFilter = "all" | "errors" | "warnings" | "info";
 export type PreviewDevice = "responsive" | "mobile" | "tablet" | "desktop";
 export type MaximizedPanel = "none" | "editor" | "preview" | "console";
+export type AgentMode = "code" | "architect" | "debug" | "ask";
 
 export interface ConsoleEntry {
   id: string;
@@ -40,17 +41,29 @@ export interface CodeBlock {
   language: string;
   code: string;
   targetTab?: TabType;
+  isAutoApply?: boolean;
+}
+
+export interface ToolCall {
+  id: string;
+  tool: string;
+  params: Record<string, unknown>;
+  status: "running" | "completed" | "error";
+  result?: string;
 }
 
 export interface AIMessage {
   id: string;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "system";
   content: string;
   timestamp: number;
   action?: string;
   followUpQuestions?: FollowUpQuestion[];
   isFollowUp?: boolean;
   codeBlocks?: CodeBlock[];
+  toolCalls?: ToolCall[];
+  mode?: AgentMode;
+  thinking?: string;
 }
 
 export interface CodeTemplate {
@@ -109,6 +122,7 @@ export interface CodeState {
   // AI Chat
   aiMessages: AIMessage[];
   aiLoading: boolean;
+  aiMode: AgentMode;
 
   // Actions - Code
   setHtml: (code: string) => void;
@@ -163,6 +177,7 @@ export interface CodeState {
   addAIMessage: (message: Omit<AIMessage, "id" | "timestamp">) => void;
   clearAIMessages: () => void;
   setAiLoading: (loading: boolean) => void;
+  setAiMode: (mode: AgentMode) => void;
 
   // Actions - Template
   loadTemplate: (template: CodeTemplate) => void;
@@ -301,6 +316,7 @@ console.info('Edit the code and see live changes');`,
   // AI
   aiMessages: [],
   aiLoading: false,
+  aiMode: "code",
 
   // Actions - Code
   setHtml: (code) => set({ html: code }),
@@ -371,6 +387,7 @@ console.info('Edit the code and see live changes');`,
     })),
   clearAIMessages: () => set({ aiMessages: [] }),
   setAiLoading: (loading) => set({ aiLoading: loading }),
+  setAiMode: (mode) => set({ aiMode: mode }),
 
   // Actions - Template
   loadTemplate: (template) =>
