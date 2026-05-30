@@ -132,3 +132,45 @@ Stage Summary:
 - Action badges identify which quick action was used
 - Robust marker parsing handles various AI response formats
 - All verified working with API tests
+
+---
+Task ID: 6
+Agent: Main Agent
+Task: Fix AI Assistant agent logic - rebuild agent system to make Code/Architect/Debug/Ask modes functional
+
+Work Log:
+- Analyzed the broken agent system: TOOL_CALL regex parsing was unreliable, code context wasn't included directly, architect/debug/ask modes didn't work
+- Completely rewrote /api/ai/route.ts with robust approach:
+  - Removed fragile TOOL_CALL text-based tool calling system
+  - Added buildCodeContext() that directly includes all project files + errors in the system prompt
+  - Mode-specific system prompts with clear output format instructions
+  - Architect mode: produces Analysis → Plan → Considerations → Recommendation structure
+  - Code mode: generates complete files in fenced code blocks, auto-apply enabled
+  - Debug mode: systematic Observe → Hypothesis → Fix → Verify workflow, auto-apply enabled
+  - Ask mode: question-focused, no code modifications, suggests switching to Code mode
+  - buildActionPrompt() for slash command support
+  - Code blocks extracted from AI response, marked with isAutoApply based on mode
+  - Tool call visualization generated from code blocks for UI display
+- Completely rewrote ai-chat.tsx with improved agent mode UI:
+  - Color-coded mode badges (Code=green, Architect=yellow, Debug=red, Ask=blue)
+  - Mode-specific empty states with capabilities list and contextual suggestions
+  - Mode-aware loading indicators ("Analyzing..." "Investigating..." "Thinking...")
+  - Expandable/collapsible code blocks with Apply/Copy/Expand buttons
+  - "Apply All Changes" button for multi-file modifications
+  - Auto-applied code notification with ClipboardCheck icon
+  - Better follow-up questions without separate toggle
+  - Fixed unused import warnings (LayoutGrid, Play, ClipboardCheck)
+- Tested all 3 modes via API:
+  - Architect: produces structured Analysis/Plan/Considerations/Recommendation ✓
+  - Code: generates 3 complete code blocks (HTML/CSS/JS) with auto-apply ✓
+  - Debug: identifies root cause, generates fix with auto-apply ✓
+- Lint passes cleanly, no errors
+
+Stage Summary:
+- Complete agent-based AI system with 4 working modes: Code, Architect, Debug, Ask
+- Robust architecture: code context sent directly in system prompt (no unreliable tool calling)
+- Code/Debug modes auto-apply code changes to editor
+- Architect mode produces structured plans before implementation
+- Ask mode answers questions without modifying code
+- All modes generate follow-up questions
+- Mode-specific UI with color coding, capabilities list, and contextual suggestions

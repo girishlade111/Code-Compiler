@@ -7,7 +7,6 @@ import {
   Code2,
   Bug,
   User,
-  MessageCircle,
   ChevronRight,
   Zap,
   Lightbulb,
@@ -26,12 +25,13 @@ import {
   Shield,
   Gauge,
   BookOpen,
-  FileSearch,
   ListTree,
-  Loader2,
   CheckCircle2,
   XCircle,
   Hammer,
+  LayoutGrid,
+  Play,
+  ClipboardCheck,
 } from "lucide-react";
 
 // ─── Slash Commands ────────────────────────────────────────────────────
@@ -59,22 +59,22 @@ const SLASH_COMMANDS: SlashCommand[] = [
   { command: "/snippet", label: "/snippet", description: "Create a UI snippet", icon: Code2, action: "snippet", needsCode: false },
   { command: "/debug", label: "/debug", description: "Systematic debugging", icon: Bug, action: "debug", needsCode: true, mode: "debug" },
   { command: "/error", label: "/error", description: "Explain an error message", icon: AlertCircle, action: "explainError", needsCode: false },
-  { command: "/plan", label: "/plan", description: "Plan before coding (architect mode)", icon: ListTree, action: "chat", needsCode: false, mode: "architect" },
-  { command: "/ask", label: "/ask", description: "Ask a question (no code changes)", icon: Search, action: "chat", needsCode: false, mode: "ask" },
+  { command: "/plan", label: "/plan", description: "Plan before coding", icon: ListTree, action: "chat", needsCode: false, mode: "architect" },
+  { command: "/ask", label: "/ask", description: "Ask a question (no changes)", icon: Search, action: "chat", needsCode: false, mode: "ask" },
 ];
 
 // ─── Agent Mode Definitions ────────────────────────────────────────────
-const AGENT_MODES: { mode: AgentMode; label: string; icon: typeof Code2; desc: string }[] = [
-  { mode: "code", label: "Code", icon: Code2, desc: "Write & modify code" },
-  { mode: "architect", label: "Architect", icon: ListTree, desc: "Plan before coding" },
-  { mode: "debug", label: "Debug", icon: Bug, desc: "Find & fix bugs" },
-  { mode: "ask", label: "Ask", icon: Search, desc: "Questions only" },
+const AGENT_MODES: { mode: AgentMode; label: string; icon: typeof Code2; desc: string; color: string }[] = [
+  { mode: "code", label: "Code", icon: Code2, desc: "Write & modify code", color: "#73c991" },
+  { mode: "architect", label: "Architect", icon: ListTree, desc: "Plan before coding", color: "#e5c07b" },
+  { mode: "debug", label: "Debug", icon: Bug, desc: "Find & fix bugs", color: "#f44747" },
+  { mode: "ask", label: "Ask", icon: Search, desc: "Questions only", color: "#61afef" },
 ];
 
 // ─── Tool Display Config ───────────────────────────────────────────────
 const TOOL_DISPLAY: Record<string, { label: string; icon: typeof Code2; color: string }> = {
+  write_to_editor: { label: "Write Code", icon: Hammer, color: "#73c991" },
   read_file: { label: "Read File", icon: FileCode2, color: "#73c991" },
-  write_to_editor: { label: "Write Code", icon: Hammer, color: "#007acc" },
   search_code: { label: "Search", icon: Search, color: "#e5c07b" },
   analyze_errors: { label: "Analyze Errors", icon: AlertCircle, color: "#f44747" },
   list_structure: { label: "List Structure", icon: ListTree, color: "#61afef" },
@@ -135,7 +135,7 @@ export function AIChatSection() {
   }, [activeTab, html, css, javascript]);
 
   const getLanguage = useCallback(() => {
-    switch (activeTab) { case "html": return "HTML"; case "css": return "CSS"; case "javascript": return "JavaScript"; }
+    switch (activeTab) { case "html": return "html"; case "css": return "css"; case "javascript": return "javascript"; }
   }, [activeTab]);
 
   // Filtered slash commands
@@ -153,8 +153,6 @@ export function AIChatSection() {
     if (!userMessage) return;
 
     const currentMode = overrideMode || aiMode;
-    const slashCmd = SLASH_COMMANDS.find(c => c.action === action);
-    const needsInput = action === "generate" || action === "addFeature" || action === "convert" || action === "snippet" || action === "explainError" || action === "chat" || action === "followup";
 
     addAIMessage({
       role: "user",
@@ -182,13 +180,12 @@ export function AIChatSection() {
           action,
           code,
           language,
-          messages: needsInput ? [{ role: "user", content: userMessage }] : [],
+          messages: [{ role: "user" as const, content: userMessage }],
           conversationHistory,
           allCode: { html, css, javascript },
           mode: currentMode,
           problems: problems.map(p => ({ type: p.type, message: p.message, source: p.source, line: p.line })),
           consoleEntries: consoleEntries.filter(e => e.type === "error" || e.type === "warn").map(e => ({ type: e.type, content: e.content })),
-          enableTools: true,
         }),
       });
 
@@ -202,7 +199,6 @@ export function AIChatSection() {
           language: b.language, code: b.code, targetTab: b.targetTab as TabType | undefined, isAutoApply: b.isAutoApply,
         }));
 
-        // Build tool calls for display
         const toolCalls: ToolCall[] = (data.toolCalls || []).map((tc: { tool: string; params: Record<string, unknown>; status: string; result?: string }, i: number) => ({
           id: `tc-${Date.now()}-${i}`,
           tool: tc.tool,
@@ -221,8 +217,8 @@ export function AIChatSection() {
           mode: currentMode,
         });
 
-        // Auto-apply write_to_editor results
-        const autoApplyBlocks = codeBlocks.filter(b => b.isAutoApply);
+        // Auto-apply code blocks marked for auto-apply
+        const autoApplyBlocks = codeBlocks.filter(b => b.isAutoApply && b.targetTab);
         for (const block of autoApplyBlocks) {
           if (block.targetTab) {
             switch (block.targetTab) {
@@ -233,10 +229,10 @@ export function AIChatSection() {
           }
         }
       } else {
-        addAIMessage({ role: "assistant", content: `Error: ${data.error || "AI request failed"}` });
+        addAIMessage({ role: "assistant", content: `⚠️ Error: ${data.error || "AI request failed"}` });
       }
     } catch {
-      addAIMessage({ role: "assistant", content: "Error: Could not connect to AI service." });
+      addAIMessage({ role: "assistant", content: "⚠️ Could not connect to AI service. Please try again." });
     } finally {
       setAiLoading(false);
     }
@@ -256,7 +252,8 @@ export function AIChatSection() {
       if (cmd.needsCode && !getCode().trim()) {
         sendToAI("chat", `${cmd.label} — (no code in active editor)`, false, cmd.mode);
       } else {
-        sendToAI(cmd.action, `${cmd.label} this ${getLanguage()} code`, false, cmd.mode);
+        const langLabel = activeTab === "html" ? "HTML" : activeTab === "css" ? "CSS" : "JavaScript";
+        sendToAI(cmd.action, `${cmd.label} this ${langLabel} code`, false, cmd.mode);
       }
     }
   };
@@ -283,7 +280,8 @@ export function AIChatSection() {
           if (cmd.needsCode && !getCode().trim()) {
             sendToAI("chat", `${cmd.label} — (no code in active editor)`, false, cmd.mode);
           } else {
-            sendToAI(cmd.action, `${cmd.label} this ${getLanguage()} code`, false, cmd.mode);
+            const langLabel = activeTab === "html" ? "HTML" : activeTab === "css" ? "CSS" : "JavaScript";
+            sendToAI(cmd.action, `${cmd.label} this ${langLabel} code`, false, cmd.mode);
           }
         }
         return;
@@ -327,6 +325,21 @@ export function AIChatSection() {
     setActiveTab(block.targetTab);
   };
 
+  const applyAllCodeBlocks = (blocks: CodeBlock[]) => {
+    for (const block of blocks) {
+      if (block.targetTab) {
+        switch (block.targetTab) {
+          case "html": setHtml(block.code); break;
+          case "css": setCss(block.code); break;
+          case "javascript": setJavascript(block.code); break;
+        }
+      }
+    }
+    // Switch to the first modified tab
+    const firstTab = blocks.find(b => b.targetTab)?.targetTab;
+    if (firstTab) setActiveTab(firstTab);
+  };
+
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const lastAssistantMsg = useMemo(() =>
@@ -345,11 +358,17 @@ export function AIChatSection() {
           <div className="size-5 rounded-md bg-[#094771] flex items-center justify-center">
             <Sparkles className="size-3 text-[#73c991]" />
           </div>
-          <span className="text-[11px] font-semibold text-[#cccccc]">Copilot</span>
+          <span className="text-[11px] font-semibold text-[#cccccc]">AI Agent</span>
           {/* Mode badge */}
-          <div className="flex items-center gap-0.5 ml-1 px-1.5 py-0.5 rounded-sm bg-[#094771]/50 border border-[#007acc]/30">
-            <currentModeDef.icon className="size-2.5 text-[#007acc]" />
-            <span className="text-[9px] font-medium text-[#007acc]">{currentModeDef.label}</span>
+          <div
+            className="flex items-center gap-0.5 ml-1 px-1.5 py-0.5 rounded-sm border"
+            style={{
+              backgroundColor: `${currentModeDef.color}15`,
+              borderColor: `${currentModeDef.color}40`,
+            }}
+          >
+            <currentModeDef.icon className="size-2.5" style={{ color: currentModeDef.color }} />
+            <span className="text-[9px] font-medium" style={{ color: currentModeDef.color }}>{currentModeDef.label}</span>
           </div>
         </div>
         <div className="flex items-center gap-0.5">
@@ -365,16 +384,21 @@ export function AIChatSection() {
       </div>
 
       {/* ─── Mode Selector ─── */}
-      <div className="flex items-center gap-0.5 px-2 py-1 border-b border-[#2d2d2d] shrink-0">
-        {AGENT_MODES.map(({ mode, label, icon: Icon, desc }) => (
+      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-[#2d2d2d] shrink-0">
+        {AGENT_MODES.map(({ mode, label, icon: Icon, desc, color }) => (
           <button
             key={mode}
             onClick={() => setAiMode(mode)}
             className={`flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-sm transition-all duration-150 flex-1 justify-center ${
               aiMode === mode
-                ? "bg-[#094771] text-white border border-[#007acc]/50"
+                ? "border"
                 : "text-[#858585] hover:text-[#cccccc] hover:bg-[#2a2d2e] border border-transparent"
             }`}
+            style={aiMode === mode ? {
+              backgroundColor: `${color}15`,
+              borderColor: `${color}40`,
+              color: color,
+            } : undefined}
             title={desc}
           >
             <Icon className="size-2.5" />
@@ -403,6 +427,7 @@ export function AIChatSection() {
                 message={msg}
                 onFollowUpClick={handleFollowUpClick}
                 onApplyCode={applyCodeBlock}
+                onApplyAll={applyAllCodeBlocks}
                 aiLoading={aiLoading}
               />
             ))}
@@ -417,7 +442,9 @@ export function AIChatSection() {
                   <div className="size-1 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "0ms" }} />
                   <div className="size-1 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "150ms" }} />
                   <div className="size-1 rounded-full bg-[#007acc] animate-bounce" style={{ animationDelay: "300ms" }} />
-                  <span className="text-[10px] text-[#858585] ml-1">Working...</span>
+                  <span className="text-[10px] text-[#858585] ml-1">
+                    {aiMode === "architect" ? "Analyzing..." : aiMode === "debug" ? "Investigating..." : aiMode === "ask" ? "Thinking..." : "Working..."}
+                  </span>
                 </div>
               </div>
             )}
@@ -530,42 +557,82 @@ function EmptyState({
 }) {
   const [showCommands, setShowCommands] = useState(false);
 
-  const modeSuggestions: Record<AgentMode, string[]> = {
-    code: ["Add a dark mode toggle", "Make the layout responsive", "Generate a contact form", "Add animations to buttons"],
-    architect: ["Analyze the code structure", "Plan a redesign approach", "How should I organize the CSS?", "What's the best component pattern?"],
-    debug: ["Fix the console errors", "Why isn't the button working?", "Debug the JavaScript logic", "Check for CSS layout issues"],
-    ask: ["What does this code do?", "Explain the CSS grid layout", "How does event delegation work?", "What are ARIA attributes?"],
+  const modeConfig: Record<AgentMode, {
+    suggestions: string[];
+    description: string;
+    capabilities: string[];
+    icon: typeof Code2;
+    color: string;
+  }> = {
+    code: {
+      suggestions: ["Add a dark mode toggle button", "Make the layout responsive", "Generate a contact form", "Add smooth scroll animations"],
+      description: "Writes and modifies your HTML, CSS, and JavaScript code directly",
+      capabilities: ["Auto-applies code to editor", "Full project context awareness", "Multi-file code generation"],
+      icon: Code2,
+      color: "#73c991",
+    },
+    architect: {
+      suggestions: ["Analyze my code structure", "Plan a redesign approach", "How should I organize the CSS?", "Plan adding a navigation system"],
+      description: "Plans and designs solutions before writing any code",
+      capabilities: ["Code structure analysis", "Step-by-step planning", "Trade-off evaluation"],
+      icon: ListTree,
+      color: "#e5c07b",
+    },
+    debug: {
+      suggestions: ["Fix the console errors", "Why isn't the button working?", "Debug the JavaScript logic", "Check for CSS layout issues"],
+      description: "Systematically finds and fixes bugs in your code",
+      capabilities: ["Error analysis from console", "Root cause identification", "Auto-applies minimal fixes"],
+      icon: Bug,
+      color: "#f44747",
+    },
+    ask: {
+      suggestions: ["What does this code do?", "Explain CSS grid vs flexbox", "How does event delegation work?", "What are ARIA attributes?"],
+      description: "Answers questions about HTML, CSS, and JavaScript",
+      capabilities: ["Code explanation", "Concept clarification", "Best practice suggestions"],
+      icon: Search,
+      color: "#61afef",
+    },
   };
 
-  const modeDescriptions: Record<AgentMode, string> = {
-    code: "Write & modify code with tool access",
-    architect: "Plan & analyze before making changes",
-    debug: "Systematic debugging with error analysis",
-    ask: "Questions & explanations, no code changes",
-  };
-
-  const suggestions = modeSuggestions[currentMode] || modeSuggestions.code;
+  const config = modeConfig[currentMode];
+  const ModeIcon = config.icon;
 
   return (
     <div className="flex flex-col h-full px-4 py-6">
       {/* Hero */}
       <div className="flex flex-col items-center mb-5">
-        <div className="size-10 rounded-xl bg-[#094771] flex items-center justify-center mb-3">
-          <Sparkles className="size-5 text-[#73c991]" />
+        <div
+          className="size-10 rounded-xl flex items-center justify-center mb-3"
+          style={{ backgroundColor: `${config.color}15`, border: `1px solid ${config.color}30` }}
+        >
+          <ModeIcon className="size-5" style={{ color: config.color }} />
         </div>
         <h3 className="text-[13px] font-semibold text-[#cccccc] mb-0.5">
           {AGENT_MODES.find(m => m.mode === currentMode)?.label} Mode
         </h3>
-        <p className="text-[10px] text-[#858585] text-center leading-4">
-          {modeDescriptions[currentMode]}<br />
-          Type <code className="text-[#007acc] bg-[#3c3c3c] px-1 rounded text-[10px]">/</code> for commands
+        <p className="text-[10px] text-[#858585] text-center leading-4 max-w-[200px]">
+          {config.description}
         </p>
+      </div>
+
+      {/* Capabilities */}
+      <div className="space-y-1 mb-4">
+        <p className="text-[9px] uppercase tracking-wider text-[#858585] font-semibold mb-1.5 px-1">Capabilities</p>
+        {config.capabilities.map((cap) => {
+          const CapIcon = currentMode === "code" ? Play : currentMode === "architect" ? Eye : currentMode === "debug" ? Search : BookOpen;
+          return (
+            <div key={cap} className="flex items-center gap-2 px-2 py-1">
+              <CapIcon className="size-2.5 shrink-0" style={{ color: config.color, opacity: 0.7 }} />
+              <span className="text-[10px] text-[#858585]">{cap}</span>
+            </div>
+          );
+        })}
       </div>
 
       {/* Mode-specific suggestions */}
       <div className="space-y-1 mb-4">
         <p className="text-[9px] uppercase tracking-wider text-[#858585] font-semibold mb-1.5 px-1">Try asking</p>
-        {suggestions.map((text) => (
+        {config.suggestions.map((text) => (
           <button
             key={text}
             onClick={() => onSuggestionClick(text)}
@@ -621,25 +688,40 @@ function MessageBubble({
   message,
   onFollowUpClick,
   onApplyCode,
+  onApplyAll,
   aiLoading,
 }: {
   message: AIMessage;
   onFollowUpClick: (question: string) => void;
   onApplyCode: (block: CodeBlock) => void;
+  onApplyAll: (blocks: CodeBlock[]) => void;
   aiLoading: boolean;
 }) {
   const isUser = message.role === "user";
-  const [showFollowUps, setShowFollowUps] = useState(false);
   const [appliedBlocks, setAppliedBlocks] = useState<Set<string>>(new Set());
   const [copiedBlock, setCopiedBlock] = useState<string | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
-  const hasFollowUps = message.followUpQuestions && message.followUpQuestions.length > 0;
+  const [expandedBlocks, setExpandedBlocks] = useState<Set<string>>(new Set());
   const hasCodeBlocks = message.codeBlocks && message.codeBlocks.length > 0;
   const hasToolCalls = message.toolCalls && message.toolCalls.length > 0;
+  const hasAutoApplied = message.codeBlocks?.some(b => b.isAutoApply);
+  const manualBlocks = message.codeBlocks?.filter(b => b.targetTab && !b.isAutoApply) || [];
 
-  const handleApply = (block: CodeBlock) => {
+  const modeDef = message.mode ? AGENT_MODES.find(m => m.mode === message.mode) : null;
+
+  const handleApply = (block: CodeBlock, blockId: string) => {
     onApplyCode(block);
-    setAppliedBlocks(prev => new Set(prev).add(block.code));
+    setAppliedBlocks(prev => new Set(prev).add(blockId));
+  };
+
+  const handleApplyAll = () => {
+    const unapplied = manualBlocks.filter(b => !appliedBlocks.has(`${b.targetTab}-${b.code.length}`));
+    onApplyAll(unapplied);
+    setAppliedBlocks(prev => {
+      const next = new Set(prev);
+      unapplied.forEach(b => next.add(`${b.targetTab}-${b.code.length}`));
+      return next;
+    });
   };
 
   const handleCopy = async (code: string, blockId: string) => {
@@ -654,7 +736,14 @@ function MessageBubble({
     setTimeout(() => setCopiedMessage(false), 2000);
   };
 
-  const slashCmd = message.action ? SLASH_COMMANDS.find(c => c.action === message.action) : null;
+  const toggleExpand = (blockId: string) => {
+    setExpandedBlocks(prev => {
+      const next = new Set(prev);
+      if (next.has(blockId)) next.delete(blockId);
+      else next.add(blockId);
+      return next;
+    });
+  };
 
   if (isUser) {
     return (
@@ -666,14 +755,6 @@ function MessageBubble({
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            {slashCmd && (
-              <div className="flex items-center gap-1.5 mb-0.5">
-                <span className="text-[9px] px-1.5 py-0.5 rounded-sm bg-[#094771]/50 text-[#73c991] font-mono">{slashCmd.command}</span>
-                {message.mode && (
-                  <span className="text-[9px] px-1 py-0.5 rounded-sm bg-[#2d2d2d] text-[#858585]">{message.mode}</span>
-                )}
-              </div>
-            )}
             <div className="text-[12px] text-[#cccccc] leading-[1.5] break-words">{message.content}</div>
           </div>
         </div>
@@ -693,10 +774,20 @@ function MessageBubble({
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            {/* Mode + hover actions */}
+            {/* Mode badge + hover actions */}
             <div className="flex items-center gap-1.5 mb-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-              {message.mode && (
-                <span className="text-[9px] px-1 py-0.5 rounded-sm bg-[#094771]/40 text-[#007acc]">{message.mode}</span>
+              {modeDef && (
+                <span
+                  className="text-[9px] px-1 py-0.5 rounded-sm border flex items-center gap-0.5"
+                  style={{
+                    backgroundColor: `${modeDef.color}15`,
+                    borderColor: `${modeDef.color}30`,
+                    color: modeDef.color,
+                  }}
+                >
+                  <modeDef.icon className="size-2" />
+                  {modeDef.label}
+                </span>
               )}
               <button onClick={handleCopyMessage} className="flex items-center gap-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] transition-colors">
                 {copiedMessage ? <Check className="size-2.5 text-[#73c991]" /> : <Copy className="size-2.5" />}
@@ -704,7 +795,7 @@ function MessageBubble({
               </button>
             </div>
 
-            {/* Tool Calls Display (Kilo Code style) */}
+            {/* Tool Calls Display */}
             {hasToolCalls && (
               <div className="mb-2 space-y-1">
                 {message.toolCalls!.map((tc, idx) => {
@@ -718,18 +809,27 @@ function MessageBubble({
                       <Icon className="size-3 shrink-0" style={{ color: display.color }} />
                       <span className="text-[10px] font-medium" style={{ color: display.color }}>{display.label}</span>
                       <span className="text-[10px] text-[#858585] truncate flex-1">
+                        {tc.tool === "write_to_editor" && `→ ${(tc.params.file as string)?.toUpperCase()} (${tc.params.content_length || (tc.params.content as string)?.length || 0} chars)`}
                         {tc.tool === "read_file" && `→ ${(tc.params.file as string)?.toUpperCase()}`}
-                        {tc.tool === "write_to_editor" && `→ ${(tc.params.file as string)?.toUpperCase()} (${(tc.params.content as string)?.length} chars)`}
                         {tc.tool === "search_code" && `"${tc.params.pattern as string}"`}
                         {tc.tool === "analyze_errors" && "Checking..."}
                         {tc.tool === "list_structure" && "Scanning..."}
                       </span>
                       {tc.status === "completed" && <CheckCircle2 className="size-3 text-[#73c991] shrink-0" />}
-                      {tc.status === "running" && <Loader2 className="size-3 text-[#007acc] shrink-0 animate-spin" />}
                       {tc.status === "error" && <XCircle className="size-3 text-[#f44747] shrink-0" />}
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Auto-applied notification */}
+            {hasAutoApplied && (
+              <div className="mb-2 flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#388a34]/10 border border-[#388a34]/20">
+                <ClipboardCheck className="size-3 text-[#73c991]" />
+                <span className="text-[10px] text-[#73c991]">
+                  Auto-applied to {message.codeBlocks!.filter(b => b.isAutoApply).map(b => b.targetTab?.toUpperCase()).join(", ")}
+                </span>
               </div>
             )}
 
@@ -741,37 +841,63 @@ function MessageBubble({
               />
             </div>
 
-            {/* Code blocks */}
-            {hasCodeBlocks && (
+            {/* Code blocks with Apply buttons */}
+            {manualBlocks.length > 0 && (
               <div className="mt-2 space-y-2">
-                {message.codeBlocks!.filter(b => b.targetTab && !b.isAutoApply).map((block, idx) => {
+                {/* Apply All button if multiple blocks */}
+                {manualBlocks.length > 1 && (
+                  <button
+                    onClick={handleApplyAll}
+                    disabled={aiLoading}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-medium bg-[#094771] hover:bg-[#0e5a94] text-[#73c991] rounded-md transition-colors disabled:opacity-50 w-full justify-center"
+                  >
+                    <ArrowDownToLine className="size-3" />
+                    Apply All Changes
+                  </button>
+                )}
+
+                {manualBlocks.map((block, idx) => {
                   const blockId = `${message.id}-${idx}`;
-                  const isApplied = appliedBlocks.has(block.code);
+                  const isApplied = appliedBlocks.has(blockId) || appliedBlocks.has(`${block.targetTab}-${block.code.length}`);
+                  const isExpanded = expandedBlocks.has(blockId);
                   const langLabel = block.language?.toUpperCase() || "CODE";
                   const tabLabel = block.targetTab === "html" ? "HTML" : block.targetTab === "css" ? "CSS" : "JS";
 
                   return (
                     <div key={blockId} className="rounded-md border border-[#3c3c3c] bg-[#1e1e1e] overflow-hidden">
                       <div className="flex items-center justify-between px-2.5 py-1 bg-[#2d2d2d] border-b border-[#3c3c3c]">
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-sm bg-[#3c3c3c] text-[#858585] font-mono font-semibold">{langLabel}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-sm bg-[#3c3c3c] text-[#858585] font-mono font-semibold">{langLabel}</span>
+                          {block.targetTab && (
+                            <span className="text-[9px] text-[#858585]">→ {tabLabel}</span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => toggleExpand(blockId)}
+                            className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors"
+                          >
+                            {isExpanded ? "Collapse" : "Expand"}
+                          </button>
                           <button onClick={() => handleCopy(block.code, blockId)} className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#858585] hover:text-[#cccccc] hover:bg-[#3c3c3c] rounded-sm transition-colors">
                             {copiedBlock === blockId ? <Check className="size-2.5 text-[#73c991]" /> : <Copy className="size-2.5" />}
                             {copiedBlock === blockId ? "Copied" : "Copy"}
                           </button>
-                          <button onClick={() => handleApply(block)} disabled={aiLoading || isApplied}
-                            className={`flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded-sm transition-colors ${
-                              isApplied ? "bg-[#388a34]/30 text-[#73c991]" : "bg-[#094771] text-[#73c991] hover:bg-[#0e5a94]"
-                            } disabled:opacity-50`}
-                          >
-                            <ArrowDownToLine className="size-2.5" />
-                            {isApplied ? `Applied to ${tabLabel}` : `Apply to ${tabLabel}`}
-                          </button>
+                          {block.targetTab && (
+                            <button onClick={() => handleApply(block, blockId)} disabled={aiLoading || isApplied}
+                              className={`flex items-center gap-1 px-1.5 py-0.5 text-[10px] rounded-sm transition-colors ${
+                                isApplied ? "bg-[#388a34]/30 text-[#73c991]" : "bg-[#094771] text-[#73c991] hover:bg-[#0e5a94]"
+                              } disabled:opacity-50`}
+                            >
+                              <ArrowDownToLine className="size-2.5" />
+                              {isApplied ? `Applied to ${tabLabel}` : `Apply to ${tabLabel}`}
+                            </button>
+                          )}
                         </div>
                       </div>
-                      <div className="px-3 py-2 max-h-24 overflow-hidden relative">
-                        <pre className="text-[10px] font-mono text-[#858585] leading-4 whitespace-pre-wrap break-all">{block.code.slice(0, 400)}{block.code.length > 400 ? "..." : ""}</pre>
-                        {block.code.length > 400 && <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-[#1e1e1e] to-transparent" />}
+                      <div className={`px-3 py-2 overflow-hidden relative ${isExpanded ? "max-h-[400px] overflow-y-auto" : "max-h-24"}`}>
+                        <pre className="text-[10px] font-mono text-[#858585] leading-4 whitespace-pre-wrap break-all">{isExpanded ? block.code : block.code.slice(0, 500)}</pre>
+                        {!isExpanded && block.code.length > 500 && <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-[#1e1e1e] to-transparent" />}
                       </div>
                     </div>
                   );
@@ -779,35 +905,19 @@ function MessageBubble({
               </div>
             )}
 
-            {/* Auto-applied code notification */}
-            {message.codeBlocks?.some(b => b.isAutoApply) && (
-              <div className="mt-1.5 flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#388a34]/10 border border-[#388a34]/20">
-                <CheckCircle2 className="size-3 text-[#73c991]" />
-                <span className="text-[10px] text-[#73c991]">
-                  Code auto-applied to {message.codeBlocks.filter(b => b.isAutoApply).map(b => b.targetTab?.toUpperCase()).join(", ")}
-                </span>
-              </div>
-            )}
-
             {/* Inline follow-up questions */}
-            {hasFollowUps && (
+            {message.followUpQuestions && message.followUpQuestions.length > 0 && (
               <div className="mt-2">
-                <button onClick={() => setShowFollowUps(!showFollowUps)} className="flex items-center gap-1 text-[10px] text-[#007acc] hover:text-[#4db8ff] transition-colors">
-                  <ChevronRight className={`size-2.5 transition-transform ${showFollowUps ? "rotate-90" : ""}`} />
-                  <span className="font-medium">{showFollowUps ? "Hide" : "Show"} follow-up ({message.followUpQuestions!.length})</span>
-                </button>
-                {showFollowUps && (
-                  <div className="mt-1 space-y-0.5">
-                    {message.followUpQuestions!.map((fq) => (
-                      <button key={fq.id} onClick={() => onFollowUpClick(fq.question)} disabled={aiLoading}
-                        className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744]/50 hover:bg-[#1e3a5f] border border-[#094771]/20 hover:border-[#007acc]/40 rounded-sm transition-colors group disabled:opacity-50"
-                      >
-                        <ChevronRight className="size-2 text-[#007acc] shrink-0" />
-                        <span className="text-[10px] text-[#8cc4e8] group-hover:text-white leading-3">{fq.question}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="space-y-0.5">
+                  {message.followUpQuestions.map((fq) => (
+                    <button key={fq.id} onClick={() => onFollowUpClick(fq.question)} disabled={aiLoading}
+                      className="flex items-center gap-1.5 w-full text-left px-2 py-0.5 bg-[#1a2744]/50 hover:bg-[#1e3a5f] border border-[#094771]/20 hover:border-[#007acc]/40 rounded-sm transition-colors group disabled:opacity-50"
+                    >
+                      <ChevronRight className="size-2 text-[#007acc] shrink-0" />
+                      <span className="text-[10px] text-[#8cc4e8] group-hover:text-white leading-3">{fq.question}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
