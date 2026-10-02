@@ -502,4 +502,6 @@ The built-in linter (`src/lib/linter.ts`) performs **real-time static analysis**
 
 **Built with ❤️ using Next.js, TypeScript, Tailwind CSS, and Monaco Editor**
 
+**Built by Girish Lade** — [ladestack.in](https://ladestack.in)
+
 </div>
